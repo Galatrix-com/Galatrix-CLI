@@ -4,16 +4,17 @@ Drive your running editor from a terminal. One-time code, same machine, time-box
 
 ## 1. In the editor
 
-**Settings → Expose to CLI → set Window (minutes) → Start.** Copy the code (e.g. `ABCDE-FGHIJ`).
+**Editor Settings → Expose to CLI → set Window (minutes) → Start.** Copy the code (e.g. `ABCDE-FGHIJ`).
 The window now stays open for the whole duration you picked — backgrounding the editor tab is fine
 (commands need the editor reachable, so if a command says the editor is not connected, focus its tab).
 
 ## 2. In a terminal (same machine as the editor)
 
-Build it once (`pnpm install && pnpm --filter @galatrix/cli build`), then from the CLI folder:
+Build it once (`npm install && npm run build`; in the Galatrix monorepo, `pnpm --filter @galatrix/cli build`), then
+from the CLI folder:
 
 ```
-cd Project/packages/cli && node dist/cli.js pair ABCDE-FGHIJ
+node dist/cli.js pair ABCDE-FGHIJ
 ```
 
 That opens a REPL — type commands (`scene`, `spawn box Wall 0 1 0`, `select all`, `help`), `Ctrl-D` to quit.
@@ -25,7 +26,10 @@ node dist/cli.js pair ABCDE-FGHIJ "spawn box Wall 0 1 0 ; tag Wall goal"
 
 If the package is installed globally, the same commands work as `galatrix pair …` from any folder.
 
-Server defaults to `http://localhost:4005` (your local editor-server). Hosted editor: add `--server https://your-host`.
+Server defaults to `http://localhost:4005` (a local development server). Hosted editor: add
+`--server https://editor-api.galatrix.com`.
+
+An AI app that supports MCP servers can use the same window: `galatrix mcp [code] --server <url>` (see the README).
 
 ## Good to know
 

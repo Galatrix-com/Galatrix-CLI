@@ -75,7 +75,7 @@ const wss = await startFakeRelay(PORT)
   ok('editor `err` line → the error is still shown', /unknown command/.test(r.out + r.err), (r.out + r.err).trim().slice(0, 60))
 }
 
-// ── 3. a `;`-chain whose LAST step fails also fails the run (the relay sees the whole line) ───────────
+// ── 3. a `;`-chain whose LAST step fails also fails the run (the CLI sends one cmd per segment) ───────
 {
   const r = await runCli(['pair', 'GOODCODE', '--server', SERVER, 'spawn box A 0 1 0 ; boom'])
   ok('failing step in a `;` chain → exit 1', r.code === 1, `code=${r.code}`)

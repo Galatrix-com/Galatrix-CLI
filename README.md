@@ -62,12 +62,13 @@ Type `help` for the full list. The essentials:
 - **Read** — `scene` · `ls [entities|assets|scripts]` · `find <query|#tag>` · `inspect <name>` ·
   `get <path>` · `console [errors|warn]` · `actions` (the full `run <json>` op catalog)
 - **Play & view** — `select <name>|#tag|all` · `play` / `stop` · `pause` / `resume` / `step` · `playstate` ·
-  `focus [name]` · `view top|front|iso`
+  `focus [name]` · `view top|front|iso` · `screenshot [game] [width] [file.png]` (saved to your disk)
 - **Edit** — `spawn <kind> [name] [x y z]` · `move` / `rotate` / `scale` · `rename` · `tag` · `duplicate` ·
   `delete` · `attach <script> <name>` · `parent` / `unparent` · `bake` (NavMesh) · `snap` ·
   `set <path> = <value>`
 - **Project** — `map [list|new|switch|…]` (sub-maps) · `kit [list|import|export]` · `save` · `load` ·
-  `import [<type>] <path> [name]` · `run <json>` (any AI editor op, verbatim)
+  `import [<type>] <path> [name]` · `replace [<type>] <name> <path>` (an existing asset in place, a block
+  grid's palette and settings included) · `run <json>` (any AI editor op, verbatim)
 
 ```bash
 spawn box Wall 0 1 0             # create an entity
@@ -76,11 +77,12 @@ set Wall.color = "#ff0000"
 import ./tree.glb                # pull a local asset in — type inferred from the extension
 play                             # enter Play mode…
 console errors                   # …then read runtime script errors
+screenshot game shot.png         # a picture of the Game window, saved here as shot.png
 ```
 
 `import` reads the file off **your** disk and sends the bytes (the browser editor can't read a path itself).
-Models, textures, audio, fonts, scripts, data (`.json`) and shaders are recognised; keep files under ~700 KB
-(the relay caps a message at 1 MB).
+Models, textures, audio, fonts, scripts, data (`.json`) and shaders are recognised; keep files under ~2.9 MB
+(the relay caps a message at 4 MB).
 
 ## Exit status
 
@@ -96,6 +98,22 @@ galatrix pair ABCDE-FGHIJ "spawn box Wall 0 1 0" && echo "only runs if the spawn
 ```
 
 The interactive prompt always exits `0` — quitting a REPL isn't a failure.
+
+## MCP server for AI apps
+
+`galatrix mcp [code] [--server <url>]` serves the editor to an AI app that supports MCP servers, over
+stdin/stdout. Add it to the app's MCP config:
+
+```json
+{ "mcpServers": { "galatrix": { "command": "galatrix", "args": ["mcp", "--server", "https://editor-api.galatrix.com"] } } }
+```
+
+The app asks the user for the code and calls the `pair` tool (or pass the code after `mcp`, or set
+`GALATRIX_CODE`). Tools: `pair`, `help`, `scene`, `list`, `find`, `inspect`, `get`, `get_script`, `console`,
+`camera`, `screenshot` (returns the picture), `run`, `set`, `replace_script`, `playtest`, `undo`, `command`.
+Publishing is refused, and it reads no files (imports from disk go through `galatrix pair`). On Windows, run it as
+`"command": "node", "args": ["<path>/dist/cli.js", "mcp", …]`. Needs 0.1.0 or newer (`galatrix --version`).
+Source: `src/mcp.ts`.
 
 ## How it works & limits
 
@@ -114,4 +132,4 @@ can't spend AI budget.
 
 ## Docs
 
-Full command reference: **https://editor.galatrix.com/docs/guide/cli**
+Full command reference: **https://play.galatrix.com/editor/docs/guide/cli**

@@ -1,8 +1,11 @@
 {
   "name": "@galatrix/cli",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Drive a running Galatrix editor from your terminal.",
   "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
   "bin": {
     "galatrix": "dist/cli.js"
   },
@@ -13,7 +16,7 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "tsc && tsx scripts/exitCodes.test.mts",
+    "test": "tsc && node scripts/test.mjs",
     "dev": "tsx src/cli.ts"
   },
   "dependencies": {

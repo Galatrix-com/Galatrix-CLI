@@ -5,38 +5,52 @@
  */
 import { WebSocket } from 'ws'
 
-export interface ResultLine { kind: 'cmd' | 'out' | 'err' | 'ok' | 'info'; text: string }
+/** The relay's cap on one message (editor-server relay.ts MAX_PAYLOAD), in bytes, less room for the frame. */
+export const RELAY_MAX_BYTES = (4 << 20) - 4096
+/** How long pairing may take before it is given up. */
+const CONNECT_TIMEOUT_MS = 20_000
+
+/** `image` = a data: URL the line carries (a `screenshot`); cli.ts writes it to a file. */
+export interface ResultLine { kind: 'cmd' | 'out' | 'err' | 'ok' | 'info'; text: string; image?: string }
 
 export interface CliSession {
   /** Send a command line to the editor; resolves with its output lines. */
   send(line: string): Promise<ResultLine[]>
   close(): void
-  /** Fires when the relay ends the session (expiry / Stop / editor gone). */
-  onClosed(cb: (reason: string) => void): void
+  /** Fires when the session ends. `byRelay` = the relay ended the window (expiry, Stop, editor gone), so the code is
+   *  spent; false = the connection dropped and the same code can pair again. */
+  onClosed(cb: (reason: string, byRelay: boolean) => void): void
 }
 
 /** Pair with a running editor via the relay. Rejects on a bad/expired code, IP mismatch, etc. */
 export function connect(serverUrl: string, code: string): Promise<CliSession> {
+  // A bare host means https, as in a browser (`editor-api.galatrix.com`) — but a local server speaks plain http.
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(serverUrl)) {
+    serverUrl = (/^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0)(:\d+)?(\/|$)/i.test(serverUrl) ? 'http://' : 'https://') + serverUrl
+  }
   const wsUrl = serverUrl.replace(/^http/, 'ws').replace(/\/+$/, '') + '/cli-relay'
   return new Promise((resolve, reject) => {
     let ws: WebSocket
     try { ws = new WebSocket(wsUrl) } catch (e) { reject(e); return }
+    const giveUp = setTimeout(() => { if (!paired) { reject(new Error(`no answer from ${serverUrl} in ${CONNECT_TIMEOUT_MS / 1000} s`)); ws.terminate() } }, CONNECT_TIMEOUT_MS)
     let paired = false
     let ended = false // a relay 'closed' (with its reason) beats the raw socket close that follows it
-    let nextId = 1
+    // Ids start somewhere random: a reply the editor sends late (after this connection replaced an earlier one) must not
+    // match a request of ours by chance, as id 3 of every connection would.
+    let nextId = 1 + Math.floor(Math.random() * 1_000_000_000)
     const pending = new Map<number, (lines: ResultLine[]) => void>()
-    const closedCbs: Array<(reason: string) => void> = []
+    const closedCbs: Array<(reason: string, byRelay: boolean) => void> = []
     // Keepalive: a little traffic keeps NATs/proxies from idling the socket out, and a send failure
     // surfaces a dead connection promptly instead of on the user's next command.
     const hb = setInterval(() => { if (ws.readyState === ws.OPEN) { try { ws.send(JSON.stringify({ type: 'ping' })) } catch { /* close handler reports */ } } }, 25_000)
-    const end = (reason: string) => {
+    const end = (reason: string, byRelay = false) => {
       if (ended) return
       ended = true
       clearInterval(hb)
       // Flush in-flight sends so an awaited command never hangs on a dead socket.
       for (const [, res] of pending) res([{ kind: 'err', text: `connection lost before a result arrived (${reason})` }])
       pending.clear()
-      for (const cb of closedCbs) cb(reason)
+      for (const cb of closedCbs) cb(reason, byRelay)
     }
 
     ws.on('open', () => ws.send(JSON.stringify({ type: 'hello-cli', code })))
@@ -46,9 +60,27 @@ export function connect(serverUrl: string, code: string): Promise<CliSession> {
       switch (m.type) {
         case 'paired':
           paired = true
+          clearTimeout(giveUp)
           resolve({
-            send: (line) => new Promise((res) => { const id = nextId++; pending.set(id, res); ws.send(JSON.stringify({ type: 'cmd', id, line })) }),
-            close: () => { ended = true; clearInterval(hb); ws.close() },
+            send: (line) => new Promise((res) => {
+              // Answered here, never left waiting: a dead socket does not call back, and the relay drops a socket
+              // that sends a message over its cap (the window survives; the line would just never be answered).
+              if (ended || ws.readyState !== ws.OPEN) { res([{ kind: 'err', text: 'the session has ended — pair again' }]); return }
+              const id = nextId++
+              const msg = JSON.stringify({ type: 'cmd', id, line })
+              const bytes = Buffer.byteLength(msg)
+              if (bytes > RELAY_MAX_BYTES) { res([{ kind: 'err', text: `that line is ${(bytes / 1048576).toFixed(1)} MB — over the relay's 4 MB message cap; split it up` }]); return }
+              pending.set(id, res)
+              ws.send(msg, (err) => { if (err && pending.delete(id)) res([{ kind: 'err', text: `could not send: ${err.message}` }]) })
+            }),
+            close: () => {
+              ended = true
+              clearInterval(hb)
+              // Whatever is still waiting gets an answer, so no caller hangs on a session closed under it.
+              for (const [, res] of pending) res([{ kind: 'err', text: 'the session was closed before a result arrived' }])
+              pending.clear()
+              ws.close()
+            },
             onClosed: (cb) => closedCbs.push(cb),
           })
           break
@@ -58,7 +90,7 @@ export function connect(serverUrl: string, code: string): Promise<CliSession> {
           break
         }
         case 'closed':
-          end(String(m.reason ?? 'closed'))
+          end(String(m.reason ?? 'closed'), true)
           ws.close()
           break
         case 'error':
@@ -66,20 +98,35 @@ export function connect(serverUrl: string, code: string): Promise<CliSession> {
           break
       }
     })
-    ws.on('error', (e) => { if (!paired) reject(e instanceof Error ? e : new Error(String(e))) })
-    ws.on('close', () => {
+    ws.on('error', (e) => { if (!paired) { clearTimeout(giveUp); reject(new Error(connectError(serverUrl, e))) } })
+    ws.on('close', (closeCode) => {
       clearInterval(hb)
+      clearTimeout(giveUp)
       if (!paired) { reject(new Error('connection closed before pairing')); return }
+      // 1009 = the relay refused a line over its 4 MB message cap and dropped the socket. Name it, or the
+      // generic "connection lost" below sends the user re-pairing and re-sending the same line.
+      if (closeCode === 1009) { end('the last line was over the relay\'s 4 MB message cap and was refused — split it up; your code stays valid; re-run: galatrix pair ' + code); return }
       // A raw drop (relay restart, network) — the WINDOW usually survives it, so say how to get back in.
       end('connection lost — your code stays valid for the window; re-run: galatrix pair ' + code)
     })
   })
 }
 
+/** Why a connection could not be made, said so the reader knows what to change (usually `--server`). */
+export function connectError(serverUrl: string, e: unknown): string {
+  const raw = e instanceof Error ? e.message : String(e)
+  const code = (e as { code?: string } | null)?.code ?? ''
+  const hosted = 'for the hosted editor, use --server https://editor-api.galatrix.com'
+  if (code === 'ECONNREFUSED' || /ECONNREFUSED/.test(raw)) return `nothing is answering at ${serverUrl} — ${hosted} (the default, http://localhost:4005, is a local development server)`
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN' || /ENOTFOUND|EAI_AGAIN/.test(raw)) return `can't find the server ${serverUrl} — check the address; ${hosted}`
+  if (/Unexpected server response/.test(raw)) return `${serverUrl} answered, but it is not a Galatrix editor server (${raw.replace(/^.*response: /, 'HTTP ')}) — ${hosted}`
+  return raw
+}
+
 function explain(code: string): string {
   switch (code) {
     case 'bad_code': return 'the code was not recognized (window closed, or wrong code)'
-    case 'session_expired': return 'the window has ended — Start a new one in the editor (Settings → Expose to CLI)'
+    case 'session_expired': return 'the window has ended — Start a new one in the editor (Editor Settings → Expose to CLI)'
     case 'already_paired': return 'another CLI is already attached to this window — close it first (one at a time)'
     case 'ip_mismatch': return 'your IP does not match the editor — run the CLI on the same machine/network'
     case 'rate_limited': return 'too many attempts — wait a minute and try again'
