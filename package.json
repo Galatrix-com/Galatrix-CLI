@@ -17,6 +17,7 @@
     "type": "git",
     "url": "git+https://github.com/Galatrix-com/Galatrix-CLI.git"
   },
+  "license": "Apache-2.0",
   "type": "module",
   "engines": {
     "node": ">=18"
@@ -26,7 +27,8 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "NOTICE"
   ],
   "scripts": {
     "build": "tsc",

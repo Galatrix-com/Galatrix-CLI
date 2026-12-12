@@ -143,3 +143,7 @@ refuses `publish`: publishing is the person's own step.)
 ## Docs
 
 Full command reference: **https://play.galatrix.com/editor/docs/guide/cli**
+
+## License
+
+[Apache-2.0](LICENSE). See also [NOTICE](NOTICE).
