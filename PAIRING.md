@@ -1,6 +1,6 @@
 # Pairing the `galatrix` CLI with your editor
 
-Drive your running editor from a terminal. One-time code, same machine, time-boxed window.
+Drive your running editor from a terminal. A pairing code, the same machine, a time-boxed window.
 
 ## 1. In the editor
 
@@ -10,8 +10,7 @@ The window now stays open for the whole duration you picked — backgrounding th
 
 ## 2. In a terminal (same machine as the editor)
 
-Build it once (`npm install && npm run build`; in the Galatrix monorepo, `pnpm --filter @galatrix/cli build`), then
-from the CLI folder:
+Build it once (`npm install && npm run build`), then from the CLI folder:
 
 ```
 node dist/cli.js pair ABCDE-FGHIJ
@@ -26,8 +25,8 @@ node dist/cli.js pair ABCDE-FGHIJ "spawn box Wall 0 1 0 ; tag Wall goal"
 
 If the package is installed globally, the same commands work as `galatrix pair …` from any folder.
 
-Server defaults to `http://localhost:4005` (a local development server). Hosted editor: add
-`--server https://editor-api.galatrix.com`.
+For the editor at editor.galatrix.com, add `--server https://editor-api.galatrix.com` (or set
+`GALATRIX_SERVER` to it). Without it the CLI looks for a local development server at `http://localhost:4005`.
 
 An AI app that supports MCP servers can use the same window: `galatrix mcp [code] --server <url>` (see the README).
 

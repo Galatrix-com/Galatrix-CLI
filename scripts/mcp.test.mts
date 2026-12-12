@@ -2,7 +2,7 @@
 // fake relay that answers like the editor. Covers the handshake, the tool list, each tool's command line, the
 // picture as image content, the publish refusal (nothing reaches the editor), and pairing again after a drop.
 //
-// Run: pnpm --filter @galatrix/cli test   (builds first — it tests dist/, not src/)
+// Run: npm test   (builds first — it tests dist/, not src/)
 import { WebSocketServer, type WebSocket } from 'ws'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 
 const cliRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CLI = path.join(cliRoot, 'dist', 'cli.js')
-if (!existsSync(CLI)) { console.error(`missing ${CLI} — run "pnpm --filter @galatrix/cli build" first`); process.exit(1) }
+if (!existsSync(CLI)) { console.error(`missing ${CLI} — run "npm run build" first`); process.exit(1) }
 
 let pass = 0, fail = 0
 const ok = (name: string, cond: boolean, detail = '') => {

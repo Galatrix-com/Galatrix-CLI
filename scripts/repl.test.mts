@@ -1,7 +1,7 @@
 // The REPL with piped input (a script): every line runs, in order, and stdin closing waits for the last answer. It
 // used to cut the output when stdin closed while commands still ran in the editor, so a "retry" ran them twice.
 //
-// Run: pnpm --filter @galatrix/cli test   (builds first — it tests dist/, not src/)
+// Run: npm test   (builds first — it tests dist/, not src/)
 import { WebSocketServer, type WebSocket } from 'ws'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 
 const cliRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CLI = path.join(cliRoot, 'dist', 'cli.js')
-if (!existsSync(CLI)) { console.error(`missing ${CLI} — run "pnpm --filter @galatrix/cli build" first`); process.exit(1) }
+if (!existsSync(CLI)) { console.error(`missing ${CLI} — run "npm run build" first`); process.exit(1) }
 
 let pass = 0, fail = 0
 const ok = (name: string, cond: boolean, detail = '') => {

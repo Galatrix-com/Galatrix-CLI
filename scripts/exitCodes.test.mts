@@ -6,7 +6,7 @@
 // wire protocol (hello-cli → paired, cmd → result), so they cover argument parsing, the transport and the
 // exit path end to end rather than just the helper functions.
 //
-// Run: pnpm --filter @galatrix/cli test   (builds first — it tests dist/, not src/)
+// Run: npm test   (builds first — it tests dist/, not src/)
 import { WebSocketServer, type WebSocket } from 'ws'
 import { spawn } from 'node:child_process'
 import { writeFileSync, rmSync, existsSync } from 'node:fs'
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 
 const cliRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CLI = path.join(cliRoot, 'dist', 'cli.js')
-if (!existsSync(CLI)) { console.error(`missing ${CLI} — run "pnpm --filter @galatrix/cli build" first`); process.exit(1) }
+if (!existsSync(CLI)) { console.error(`missing ${CLI} — run "npm run build" first`); process.exit(1) }
 
 let pass = 0, fail = 0
 const ok = (name: string, cond: boolean, detail = '') => {
@@ -23,7 +23,7 @@ const ok = (name: string, cond: boolean, detail = '') => {
   else { fail++; console.error('  ✗', name, detail) }
 }
 
-/** A stand-in for the editor-server relay. `BADCODE` is rejected like an expired/unknown code; any command
+/** A stand-in for the editor server's relay. `BADCODE` is rejected like an expired/unknown code; any command
  *  containing "boom" comes back as an `err` line, anything else as `ok` — enough to exercise both outcomes. */
 function startFakeRelay(port: number): Promise<WebSocketServer> {
   const wss = new WebSocketServer({ port, path: '/cli-relay' })

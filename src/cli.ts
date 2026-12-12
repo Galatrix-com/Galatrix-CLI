@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * galatrix — drive a running Galatrix editor from your terminal (docs/CLI-BRIDGE-PLAN.md).
+ * galatrix — drive a running Galatrix editor from your terminal.
  *
- *   1. In the editor: Settings → "Expose to CLI" → Start → note the one-time code.
+ *   1. In the editor: Editor Settings → "Expose to CLI" → Start → note the code.
  *   2. Here:  galatrix pair <CODE> [--server <url>] ["one-shot command"]
  *      or, for an AI app that speaks MCP:  galatrix mcp [CODE] [--server <url>]   (mcp.ts)
  *
@@ -23,7 +23,7 @@ const COLORS: Record<ResultLine['kind'], string> = { cmd: '\x1b[34m', out: '', e
 const RESET = '\x1b[0m'
 const print = (lines: ResultLine[]) => { for (const l of lines) process.stdout.write((COLORS[l.kind] || '') + l.text + (COLORS[l.kind] ? RESET : '') + '\n') }
 
-// The relay caps a message at 4 MB (relay.ts). base64 inflates ~1.37×, so keep the raw file under ~2.9 MB —
+// The relay caps a message at 4 MB. base64 inflates ~1.37×, so keep the raw file under ~2.9 MB —
 // one message per asset, by design (no chunking).
 const MAX_IMPORT_BYTES = 2_900_000
 
@@ -124,8 +124,8 @@ export function expandReplace(line: string): string {
 /** Both local-file conveniences, in one call — each returns the line untouched when it is not its verb. */
 export const expandLocalFiles = (line: string): string => expandReplace(expandImport(line))
 
-/** Split a command line on TOP-LEVEL `;` — a copy of the editor Terminal's splitter
- *  (client/src/editor/commandChain.ts), kept in sync by hand: the CLI ships with no workspace deps.
+/** Split a command line on TOP-LEVEL `;` — the same rules as the editor Terminal's own splitter, kept in step by
+ *  hand: the CLI ships with no dependency on the editor's code.
  *  A `;` inside "quotes", [brackets]/{braces}, or a data: URL token is payload, not a chain. */
 export function splitChain(line: string): string[] {
   const segs: string[] = []
@@ -152,7 +152,7 @@ export function splitChain(line: string): string[] {
  *  The chain must split HERE, and the segments must travel SEPARATELY. Split here, because expandImport /
  *  expandReplace match a whole single command — an unsplit chain expands nothing, and the raw local paths
  *  reach the editor, which stores the path as an asset NAME and the name token as its data. Separately,
- *  because the editor's CLI entry (runEditorCommandChain) takes a line starting with `import` verbatim —
+ *  because the editor takes a line starting with `import` verbatim —
  *  never `;`-split — so a chain re-joined after expansion would run its first import with the rest of the
  *  chain glued on as arguments. run/do/ai lines pass through whole for the same verbatim reason: their
  *  payload may itself contain `;`. */

@@ -1,11 +1,11 @@
 /**
- * The pairing + command transport for the galatrix CLI (docs/CLI-BRIDGE-PLAN.md). Pure/testable: connects to
- * the editor-server relay, redeems a one-time code, then sends command lines and awaits their results. Stores
+ * The pairing + command transport for the galatrix CLI. Pure/testable: connects to the Galatrix editor
+ * server's relay, redeems the pairing code, then sends command lines and awaits their results. Stores
  * nothing — the ephemeral code is the only secret, and it lives only for this process.
  */
 import { WebSocket } from 'ws'
 
-/** The relay's cap on one message (editor-server relay.ts MAX_PAYLOAD), in bytes, less room for the frame. */
+/** The relay's cap on one message (4 MB), in bytes, less room for the frame. */
 export const RELAY_MAX_BYTES = (4 << 20) - 4096
 /** How long pairing may take before it is given up. */
 const CONNECT_TIMEOUT_MS = 20_000

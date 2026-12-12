@@ -3,7 +3,7 @@
 // the save (named, default-named, a format the editor changed) and one end-to-end run of the BUILT CLI against a
 // fake relay that answers like the editor does.
 //
-// Run: pnpm --filter @galatrix/cli test   (builds first — it tests dist/, not src/)
+// Run: npm test   (builds first — it tests dist/, not src/)
 import { WebSocketServer, type WebSocket } from 'ws'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 
 const cliRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CLI = path.join(cliRoot, 'dist', 'cli.js')
-if (!existsSync(CLI)) { console.error(`missing ${CLI} — run "pnpm --filter @galatrix/cli build" first`); process.exit(1) }
+if (!existsSync(CLI)) { console.error(`missing ${CLI} — run "npm run build" first`); process.exit(1) }
 const { takeScreenshotPath, saveImages } = await import(new URL('file:///' + CLI.replace(/\\/g, '/')).href) as typeof import('../src/cli.ts')
 
 let pass = 0, fail = 0

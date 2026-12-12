@@ -1,6 +1,6 @@
 /**
- * `galatrix mcp` — the editor as an MCP server, for AI apps that speak the Model Context Protocol (Claude Code,
- * Claude Desktop, Cursor, Codex, VS Code, …). The app starts this process and talks JSON-RPC 2.0 over stdin and
+ * `galatrix mcp` — the editor as an MCP server, for AI apps that speak the Model Context Protocol. The app
+ * starts this process and talks JSON-RPC 2.0 over stdin and
  * stdout, one message per line; each tool becomes a command line for the paired editor, over the same relay,
  * pairing code and window as `galatrix pair` (session.ts). The editor still runs everything.
  *
@@ -122,8 +122,8 @@ function namesLocalFile(seg: string): boolean {
 export function refusal(line: string): string | null {
   const first = line.trim().split(/[\s;]+/)[0]?.toLowerCase() ?? ''
   if (REFUSED[first]) return REFUSED[first]!
-  // Whole or split is the editor's call, made on the first word up to whitespace (editorCommands
-  // runEditorCommandChain): `run;publish X` is not a `run` line to it — it splits it and runs publish.
+  // Whole or split is the editor's call, made on the first word up to whitespace: `run;publish X` is not a `run`
+  // line to it — it splits it and runs publish.
   const verb0 = line.trim().split(/\s+/)[0]?.toLowerCase() ?? ''
   // An import/replace may come first or after any `;` (the editor takes a leading import whole; elsewhere it splits).
   // run/do lines are never split by the editor, so a `;` inside their JSON starts nothing.

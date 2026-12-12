@@ -1,6 +1,6 @@
 // Command-line arguments and connection errors: what a user or an AI app's config passes, and what they read back.
 //
-// Run: pnpm --filter @galatrix/cli test   (builds first — it tests dist/, not src/)
+// Run: npm test   (builds first — it tests dist/, not src/)
 import { WebSocketServer, type WebSocket } from 'ws'
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const cliRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CLI = path.join(cliRoot, 'dist', 'cli.js')
-if (!existsSync(CLI)) { console.error(`missing ${CLI} — run "pnpm --filter @galatrix/cli build" first`); process.exit(1) }
+if (!existsSync(CLI)) { console.error(`missing ${CLI} — run "npm run build" first`); process.exit(1) }
 const { connectError } = await import(new URL('file:///' + path.join(cliRoot, 'dist', 'session.js').replace(/\\/g, '/')).href) as typeof import('../src/session.ts')
 const version = (JSON.parse(readFileSync(path.join(cliRoot, 'package.json'), 'utf8')) as { version: string }).version
 

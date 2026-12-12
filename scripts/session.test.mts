@@ -1,5 +1,5 @@
 // Proves the CLI session transport (connect → pair → send → result) against a mock relay that speaks the same
-// protocol as the real editor-server relay (whose own behavior is covered by editor-server's cliRelay.e2e).
+// protocol as the real relay on the Galatrix editor server.
 import http from 'node:http'
 import { WebSocketServer } from 'ws'
 import { connect } from '../src/session.js'

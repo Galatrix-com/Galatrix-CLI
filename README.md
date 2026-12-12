@@ -4,7 +4,7 @@ Drive a **running [Galatrix](https://play.galatrix.com) editor from your termina
 editor's built-in Terminal (`spawn`, `move`, `set`, `run <json>`, `scene`, …), typed at a prompt or scripted.
 
 Useful for repeatable scene edits, batch spawning, importing assets straight off your disk, and building maps
-from a script. Every command is deterministic (no AI) and every edit is **undoable** in the editor.
+from a script. Every command is deterministic (no AI), and scene edits are **undoable** in the editor.
 
 ```console
 node dist/cli.js pair ABCDE-FGHIJ
@@ -28,13 +28,13 @@ The only runtime dependency is `ws`, so it builds on its own.
 
 ## Pair
 
-**1. Get a code.** In the editor: **Settings → Expose to CLI → set the Window (minutes) → Start.** Copy the
-one-time code (e.g. `ABCDE-FGHIJ`) and leave the editor tab open.
+**1. Get a code.** In the editor at [editor.galatrix.com](https://editor.galatrix.com): **Editor Settings → Expose
+to CLI → set the Window (minutes) → Start.** Copy the code (e.g. `ABCDE-FGHIJ`) and leave the editor tab open.
 
 **2. Run one command** — in a terminal on the **same machine**, from this folder:
 
 ```bash
-node dist/cli.js pair ABCDE-FGHIJ
+node dist/cli.js pair ABCDE-FGHIJ --server https://editor-api.galatrix.com
 ```
 
 You land at a `galatrix>` prompt. `Ctrl-D` to quit.
@@ -45,11 +45,11 @@ You land at a `galatrix>` prompt. `Ctrl-D` to quit.
 node dist/cli.js pair ABCDE-FGHIJ "spawn box Wall 0 1 0 ; tag Wall goal"
 ```
 
-**Server** — defaults to the `GALATRIX_SERVER` environment variable, or `http://localhost:4005` if that's
-unset. For a hosted editor:
+**Server** — `--server`, else the `GALATRIX_SERVER` environment variable, else `http://localhost:4005` (a local
+development server). Set it once to drop the flag:
 
 ```bash
-node dist/cli.js pair ABCDE-FGHIJ --server https://editor-api.galatrix.com
+export GALATRIX_SERVER=https://editor-api.galatrix.com
 ```
 
 Installed globally? The package exposes a `galatrix` bin — every example here works as `galatrix pair …` from
@@ -66,9 +66,9 @@ Type `help` for the full list. The essentials:
 - **Edit** — `spawn <kind> [name] [x y z]` · `move` / `rotate` / `scale` · `rename` · `tag` · `duplicate` ·
   `delete` · `attach <script> <name>` · `parent` / `unparent` · `bake` (NavMesh) · `snap` ·
   `set <path> = <value>`
-- **Project** — `map [list|new|switch|…]` (sub-maps) · `kit [list|import|export]` · `save` · `load` ·
+- **Project** — `map [list|new|switch|…]` (sub-maps) · `kit [list|import|export]` · `save` · `load` (replaces the open map; not undoable) ·
   `import [<type>] <path> [name]` · `replace [<type>] <name> <path>` (an existing asset in place, a block
-  grid's palette and settings included) · `run <json>` (any AI editor op, verbatim)
+  grid's palette and settings included) · `run <json>` (any editor action, verbatim)
 
 ```bash
 spawn box Wall 0 1 0             # create an entity
@@ -113,7 +113,7 @@ The app asks the user for the code and calls the `pair` tool (or pass the code a
 `camera`, `screenshot` (returns the picture), `run`, `set`, `replace_script`, `playtest`, `undo`, `command`.
 Publishing is refused, and it reads no files (imports from disk go through `galatrix pair`). On Windows, run it as
 `"command": "node", "args": ["<path>/dist/cli.js", "mcp", …]`. Needs 0.1.0 or newer (`galatrix --version`).
-Source: `src/mcp.ts`.
+Setup, tools and troubleshooting: **https://play.galatrix.com/editor/docs/guide/ai-apps**. Source: `src/mcp.ts`.
 
 ## How it works & limits
 
@@ -126,9 +126,9 @@ Pairing redeems a **code** over a WebSocket relay. The code works for the whole 
   backgrounded, or briefly closing does **not** end it (a returning editor picks the session back up),
 - **stores nothing** — the ephemeral code lives only for this process.
 
-Everything the editor Terminal does works over the bridge — scene edits, reads, `save` (the local IndexedDB
-autosave) and `publish` (submits for review) — **except `ai`**, which stays in the editor so a bridge session
-can't spend AI budget.
+Everything the editor Terminal does works over the bridge — scene edits, reads, `save` (the local autosave) and
+`publish` (submits for review) — **except `ai`**: the editor's AI Chat stays in the editor. (`galatrix mcp` also
+refuses `publish`: publishing is the person's own step.)
 
 ## Docs
 

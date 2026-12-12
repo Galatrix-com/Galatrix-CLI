@@ -11,7 +11,7 @@
 // These tests drive the REAL built CLI (dist/cli.js) against a fake relay that records every cmd line it
 // receives, so they pin down exactly what travels on the wire.
 //
-// Run: pnpm --filter @galatrix/cli test   (builds first — it tests dist/, not src/)
+// Run: npm test   (builds first — it tests dist/, not src/)
 import { WebSocketServer, type WebSocket } from 'ws'
 import { spawn } from 'node:child_process'
 import { writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs'
@@ -21,7 +21,7 @@ import { splitChain, expandChain, expandReplace } from '../dist/cli.js'
 
 const cliRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CLI = path.join(cliRoot, 'dist', 'cli.js')
-if (!existsSync(CLI)) { console.error(`missing ${CLI} — run "pnpm --filter @galatrix/cli build" first`); process.exit(1) }
+if (!existsSync(CLI)) { console.error(`missing ${CLI} — run "npm run build" first`); process.exit(1) }
 
 let pass = 0, fail = 0
 const ok = (name: string, cond: boolean, detail = '') => {
@@ -65,7 +65,7 @@ const ok = (name: string, cond: boolean, detail = '') => {
   }
 }
 
-/** The stand-in editor-server relay: pairs any code and answers every cmd `ok`, RECORDING each cmd line. */
+/** A stand-in for the editor server's relay: pairs any code and answers every cmd `ok`, RECORDING each cmd line. */
 const received: string[] = []
 function startFakeRelay(): Promise<{ wss: WebSocketServer; port: number }> {
   const wss = new WebSocketServer({ port: 0, path: '/cli-relay' })
