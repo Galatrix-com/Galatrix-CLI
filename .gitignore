@@ -1,4 +1,3 @@
-galatrix-cli.zip
 /dist
 /node_modules
-pack.bat
+*.tgz

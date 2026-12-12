@@ -1,12 +1,10 @@
 // Local-file imports composing with `;` chains.
 //
-// The bug (reproduced 2026-08-25 against a live editor): expandImport matches a whole single command, so a
-// one-shot like `import audio C:\a.wav A ; import audio C:\b.wav B` passed through UNEXPANDED. The raw line
-// reached the editor, whose CLI entry takes an `import …` line verbatim — the editor created a corrupt audio
-// asset NAMED the full file path with the name string as its data, and the second import never ran. The fix:
-// the CLI splits the chain itself (same splitter semantics as the editor Terminal), expands each segment, and
-// sends each as its OWN message — re-joining with `;` cannot work, because the editor never splits a line
-// that starts with `import`.
+// expandImport works on one command, so a one-shot like `import audio C:\a.wav A ; import audio C:\b.wav B` has to
+// be split first: unexpanded, the raw line would reach the editor, which takes an `import …` line whole — it would
+// store the file path as the asset's name and the name as its data, and never run the second import. So the CLI
+// splits the chain itself (the same rules as the editor Terminal), expands each segment, and sends each as its own
+// message (re-joined with `;`, the editor would not split it again).
 //
 // These tests drive the REAL built CLI (dist/cli.js) against a fake relay that records every cmd line it
 // receives, so they pin down exactly what travels on the wire.
@@ -14,7 +12,8 @@
 // Run: npm test   (builds first — it tests dist/, not src/)
 import { WebSocketServer, type WebSocket } from 'ws'
 import { spawn } from 'node:child_process'
-import { writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs'
+import { writeFileSync, readFileSync, rmSync, existsSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { splitChain, expandChain, expandReplace } from '../dist/cli.js'
@@ -44,8 +43,9 @@ const ok = (name: string, cond: boolean, detail = '') => {
 // `data` the way import infers it: the editor then looked for a DATA asset and refused the config it should
 // have updated. The asset exists, so the name resolves across kinds untyped; an explicit kind still travels.
 {
-  const json = path.join(cliRoot, 'zz-items.json')
-  const js = path.join(cliRoot, 'zz-jump.js')
+  const dir = mkdtempSync(path.join(tmpdir(), 'galatrix-cli-replace-'))
+  const json = path.join(dir, 'items.json')
+  const js = path.join(dir, 'jump.js')
   writeFileSync(json, '{"dirt":{"stack":64}}')
   writeFileSync(js, 'class A extends Behaviour {}')
   const b64 = (p: string) => Buffer.from(readFileSync(p)).toString('base64')
@@ -60,8 +60,7 @@ const ok = (name: string, cond: boolean, detail = '') => {
     ok('a script still infers its kind', expandReplace(`replace Jump ${js}`) === `replace script Jump ${b64(js)}`)
     ok('the editor form passes through', expandReplace('replace Items QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlqa2xtbm9w') === 'replace Items QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlqa2xtbm9w')
   } finally {
-    rmSync(json, { force: true })
-    rmSync(js, { force: true })
+    rmSync(dir, { recursive: true, force: true })
   }
 }
 
@@ -95,20 +94,21 @@ function runCli(server: string, oneShot: string): Promise<{ code: number; out: s
 
 const { wss, port } = await startFakeRelay()
 const SERVER = `http://127.0.0.1:${port}`
-const wavA = path.join(cliRoot, '.tmp-chain-a.wav')
-const wavB = path.join(cliRoot, '.tmp-chain-b.wav')
+const tmp = mkdtempSync(path.join(tmpdir(), 'galatrix-cli-chain-'))
+const wavA = path.join(tmp, 'a.wav')
+const wavB = path.join(tmp, 'b.wav')
 writeFileSync(wavA, 'RIFFxxxxWAVE')
 writeFileSync(wavB, 'RIFFyyyyWAVE')
 
 try {
-  // ── 1. THE BUG: two chained local-file imports → two expanded messages, both run ────────────────────
+  // ── 1. two chained local-file imports → two expanded messages, both run ───────────────────────────────
   {
     received.length = 0
     const r = await runCli(SERVER, `import audio ${wavA} SndA ; import audio ${wavB} SndB`)
     ok('chained local imports → exit 0', r.code === 0, `code=${r.code}`)
     ok('each segment travels as its own message', received.length === 2, `got ${received.length}`)
     ok('1st segment expanded to the editor form', /^import audio SndA data:audio\/wav;base64,/.test(received[0] ?? ''), (received[0] ?? '').slice(0, 60))
-    ok('2nd segment expanded and RAN (used to be swallowed)', /^import audio SndB data:audio\/wav;base64,/.test(received[1] ?? ''), (received[1] ?? '').slice(0, 60))
+    ok('2nd segment expanded and ran', /^import audio SndB data:audio\/wav;base64,/.test(received[1] ?? ''), (received[1] ?? '').slice(0, 60))
   }
 
   // ── 2. a chained import mixes with plain commands ───────────────────────────────────────────────────
@@ -153,9 +153,26 @@ try {
     const r = await runCli(SERVER, `import script jump.wav ${b64}`)
     ok('name-with-extension + payload is NOT mistaken for a path', r.code === 0 && received[0] === `import script jump.wav ${b64}`, `code=${r.code}`)
   }
+  // ── quoted paths, too many words, and the editor's own form passing through ───────────────────────────
+  {
+    const spaced = path.join(tmp, 'my sound.wav')
+    writeFileSync(spaced, 'RIFFzzzzWAVE')
+    const q = expandChain(`import audio "${spaced}" Spaced`)
+    ok('a quoted path with spaces is read', /^import audio Spaced data:audio\/wav;base64,/.test(q[0] ?? ''), (q[0] ?? '').slice(0, 50))
+    const auto = expandChain(`import "${spaced}"`)
+    ok('a name made from a file name with spaces is one word', /^import audio my_sound data:/.test(auto[0] ?? ''), (auto[0] ?? '').slice(0, 40))
+    let threw = ''
+    try { expandChain(`import audio ${wavA} Name extra`) } catch (e) { threw = String(e) }
+    ok('extra words after [type] <path> [name] are refused, not sent with the raw path', /put a path with spaces in "quotes"/.test(threw), threw)
+    const cwd = process.cwd()
+    process.chdir(tmp)
+    try {
+      writeFileSync(path.join(tmp, 'Foo'), 'not this')
+      ok('the editor\'s own form passes through, even with a file of that name here', expandChain('import script Foo e30=')[0] === 'import script Foo e30=')
+    } finally { process.chdir(cwd) }
+  }
 } finally {
-  rmSync(wavA, { force: true })
-  rmSync(wavB, { force: true })
+  rmSync(tmp, { recursive: true, force: true })
   wss.close()
 }
 

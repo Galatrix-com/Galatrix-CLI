@@ -23,6 +23,19 @@ export interface CliSession {
 }
 
 /** Pair with a running editor via the relay. Rejects on a bad/expired code, IP mismatch, etc. */
+const KINDS = new Set<ResultLine['kind']>(['cmd', 'out', 'err', 'ok', 'info'])
+/** A reply's lines, kept only in the shape this client expects (a server's reply is not trusted as is). */
+function replyLines(raw: unknown): ResultLine[] {
+  if (!Array.isArray(raw)) return [{ kind: 'err', text: 'the editor sent a reply this CLI cannot read' }]
+  const out: ResultLine[] = []
+  for (const l of raw) {
+    if (!l || typeof l !== 'object' || typeof (l as ResultLine).text !== 'string') continue
+    const { kind, text, image } = l as ResultLine
+    out.push({ kind: KINDS.has(kind) ? kind : 'out', text, ...(typeof image === 'string' && image.startsWith('data:image/') ? { image } : {}) })
+  }
+  return out
+}
+
 export function connect(serverUrl: string, code: string): Promise<CliSession> {
   // A bare host means https, as in a browser (`editor-api.galatrix.com`) — but a local server speaks plain http.
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(serverUrl)) {
@@ -31,9 +44,11 @@ export function connect(serverUrl: string, code: string): Promise<CliSession> {
   const wsUrl = serverUrl.replace(/^http/, 'ws').replace(/\/+$/, '') + '/cli-relay'
   return new Promise((resolve, reject) => {
     let ws: WebSocket
-    try { ws = new WebSocket(wsUrl) } catch (e) { reject(e); return }
+    // 8 MB: twice the real relay's own cap, so a misbehaving server cannot make this client take in more.
+    try { ws = new WebSocket(wsUrl, { maxPayload: 8 << 20 }) } catch (e) { reject(e); return }
     const giveUp = setTimeout(() => { if (!paired) { reject(new Error(`no answer from ${serverUrl} in ${CONNECT_TIMEOUT_MS / 1000} s`)); ws.terminate() } }, CONNECT_TIMEOUT_MS)
     let paired = false
+    let closedReason = '' // a relay 'closed' message's reason, kept for the error if it comes before pairing
     let ended = false // a relay 'closed' (with its reason) beats the raw socket close that follows it
     // Ids start somewhere random: a reply the editor sends late (after this connection replaced an earlier one) must not
     // match a request of ours by chance, as id 3 of every connection would.
@@ -86,11 +101,12 @@ export function connect(serverUrl: string, code: string): Promise<CliSession> {
           break
         case 'result': {
           const cb = pending.get(m.id as number)
-          if (cb) { pending.delete(m.id as number); cb((m.lines as ResultLine[]) ?? []) }
+          if (cb) { pending.delete(m.id as number); cb(replyLines(m.lines)) }
           break
         }
         case 'closed':
-          end(String(m.reason ?? 'closed'), true)
+          closedReason = String(m.reason ?? 'closed')
+          end(closedReason, true)
           ws.close()
           break
         case 'error':
@@ -102,12 +118,12 @@ export function connect(serverUrl: string, code: string): Promise<CliSession> {
     ws.on('close', (closeCode) => {
       clearInterval(hb)
       clearTimeout(giveUp)
-      if (!paired) { reject(new Error('connection closed before pairing')); return }
+      if (!paired) { reject(new Error(closedReason ? `the relay closed the connection (${closedReason})` : 'connection closed before pairing')); return }
       // 1009 = the relay refused a line over its 4 MB message cap and dropped the socket. Name it, or the
       // generic "connection lost" below sends the user re-pairing and re-sending the same line.
-      if (closeCode === 1009) { end('the last line was over the relay\'s 4 MB message cap and was refused — split it up; your code stays valid; re-run: galatrix pair ' + code); return }
+      if (closeCode === 1009) { end('the last message was over the 4 MB cap and was refused — split it up; the code stays valid, so pair again with it'); return }
       // A raw drop (relay restart, network) — the WINDOW usually survives it, so say how to get back in.
-      end('connection lost — your code stays valid for the window; re-run: galatrix pair ' + code)
+      end('connection lost — the code stays valid for the window, so pair again with it')
     })
   })
 }

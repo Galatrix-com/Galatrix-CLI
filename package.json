@@ -1,7 +1,22 @@
 {
   "name": "@galatrix/cli",
   "version": "0.1.0",
-  "description": "Drive a running Galatrix editor from your terminal.",
+  "description": "Drive a running Galatrix editor from your terminal, or from an AI app over MCP.",
+  "keywords": [
+    "galatrix",
+    "game-editor",
+    "cli",
+    "mcp",
+    "model-context-protocol"
+  ],
+  "homepage": "https://play.galatrix.com/editor/docs/guide/cli",
+  "bugs": {
+    "url": "https://github.com/Galatrix-com/Galatrix-CLI/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Galatrix-com/Galatrix-CLI.git"
+  },
   "type": "module",
   "engines": {
     "node": ">=18"
@@ -17,7 +32,8 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "tsc && node scripts/test.mjs",
-    "dev": "tsx src/cli.ts"
+    "dev": "tsx src/cli.ts",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "ws": "^8.18.0"

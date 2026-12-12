@@ -1,15 +1,15 @@
 // Exit-status contract for the galatrix CLI's one-shot mode.
 //
 // A one-shot invocation is a SCRIPTED call — `galatrix pair … "cmd" && next-step`, a CI step, a Makefile —
-// so a failed command MUST exit non-zero. It used to always exit 0, which silently let chains continue past
-// a failure. These tests drive the REAL built CLI (dist/cli.js) against a fake relay that speaks the actual
+// so a failed command must exit non-zero, or a chain would continue past a failure. These tests drive the REAL built CLI (dist/cli.js) against a fake relay that speaks the actual
 // wire protocol (hello-cli → paired, cmd → result), so they cover argument parsing, the transport and the
 // exit path end to end rather than just the helper functions.
 //
 // Run: npm test   (builds first — it tests dist/, not src/)
 import { WebSocketServer, type WebSocket } from 'ws'
 import { spawn } from 'node:child_process'
-import { writeFileSync, rmSync, existsSync } from 'node:fs'
+import { writeFileSync, rmSync, existsSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -57,9 +57,8 @@ function runCli(args: string[]): Promise<{ code: number; out: string; err: strin
   })
 }
 
-const PORT = 47311
-const SERVER = `http://127.0.0.1:${PORT}`
-const wss = await startFakeRelay(PORT)
+const wss = await startFakeRelay(0)
+const SERVER = `http://127.0.0.1:${(wss.address() as { port: number }).port}`
 
 // ── 1. a command that SUCCEEDS exits 0 ────────────────────────────────────────────────────────────────
 {
@@ -68,7 +67,7 @@ const wss = await startFakeRelay(PORT)
   ok('success → the editor output is printed', /did: spawn box Wall 0 1 0/.test(r.out), r.out.trim().slice(0, 60))
 }
 
-// ── 2. THE BUG: a command the editor rejects must exit NON-ZERO (used to be 0) ────────────────────────
+// ── 2. a command the editor rejects exits non-zero ────────────────────────────────────────────────────
 {
   const r = await runCli(['pair', 'GOODCODE', '--server', SERVER, 'boom not-a-command'])
   ok('editor `err` line → exit 1', r.code === 1, `code=${r.code}`)
@@ -83,13 +82,14 @@ const wss = await startFakeRelay(PORT)
 
 // ── 4. a client-side expandImport failure (unknown extension) exits non-zero too ──────────────────────
 {
-  const tmp = path.join(cliRoot, '.tmp-exitcode-test.xyz')
+  const dir = mkdtempSync(path.join(tmpdir(), 'galatrix-cli-exit-'))
+  const tmp = path.join(dir, 'file.xyz')
   writeFileSync(tmp, 'x')
   try {
-    const r = await runCli(['pair', 'GOODCODE', '--server', SERVER, 'import ./.tmp-exitcode-test.xyz'])
+    const r = await runCli(['pair', 'GOODCODE', '--server', SERVER, `import "${tmp}"`])
     ok('unimportable local file → exit 1', r.code === 1, `code=${r.code}`)
     ok('unimportable local file → says why', /can't infer the asset type/.test(r.err + r.out), (r.err + r.out).trim().slice(0, 70))
-  } finally { rmSync(tmp, { force: true }) }
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
 // ── 5. pre-existing failure paths still exit non-zero (no regression) ─────────────────────────────────

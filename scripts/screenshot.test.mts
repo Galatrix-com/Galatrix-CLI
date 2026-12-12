@@ -6,7 +6,7 @@
 // Run: npm test   (builds first — it tests dist/, not src/)
 import { WebSocketServer, type WebSocket } from 'ws'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 const cliRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CLI = path.join(cliRoot, 'dist', 'cli.js')
 if (!existsSync(CLI)) { console.error(`missing ${CLI} — run "npm run build" first`); process.exit(1) }
-const { takeScreenshotPath, saveImages } = await import(new URL('file:///' + CLI.replace(/\\/g, '/')).href) as typeof import('../src/cli.ts')
+const { takeScreenshotPath, saveImages } = await import(new URL('file:///' + path.join(cliRoot, 'dist', 'screenshot.js').replace(/\\/g, '/')).href) as typeof import('../src/screenshot.ts')
 
 let pass = 0, fail = 0
 const ok = (name: string, cond: boolean, detail = '') => {
@@ -65,6 +65,11 @@ try {
     saveImages([{ kind: 'ok', text: 'x', image: PNG_URL }], undefined, new Date(2026, 11, 11, 14, 25, 30))
     ok('a second picture in the same second does not replace the first', existsSync(path.join(dir, 'galatrix-screenshot-20261211-142530-2.png')), readdirSync(dir).join(','))
   } finally { process.chdir(cwd) }
+
+  // a JPEG sent for shot.png becomes shot.jpg — which must not replace a shot.jpg already there
+  writeFileSync(path.join(dir, 'keep.jpg'), 'mine')
+  saveImages([{ kind: 'ok', text: 'x', image: JPG_URL }], path.join(dir, 'keep.png'))
+  ok('a renamed picture never overwrites a file the user did not name', readFileSync(path.join(dir, 'keep.jpg'), 'utf8') === 'mine' && existsSync(path.join(dir, 'keep-2.jpg')), readdirSync(dir).join(','))
 
   const bad = saveImages([{ kind: 'ok', text: 'x', image: 'data:image/png,notbase64' }])
   ok('an unreadable picture is an err line, not a crash', bad.some((l) => l.kind === 'err'))

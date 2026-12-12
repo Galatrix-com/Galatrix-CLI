@@ -2,10 +2,11 @@
  * What a local file looks like on a command line, shared by `galatrix pair` (which reads the file and sends its bytes)
  * and `galatrix mcp` (which does not read files, and so refuses a line that names one).
  */
+import { readFileSync, statSync } from 'node:fs'
 import { extname } from 'node:path'
 
-// A data: URL needs the right MIME so the browser decodes it (image/audio/font). GLTFLoader sniffs models, so
-// the model MIME is cosmetic. Unknown extension → octet-stream.
+// A data: URL needs the right MIME so the browser decodes it (image/audio/font). The editor recognises model bytes
+// itself, so the model MIME is only a label. Unknown extension → octet-stream.
 export const MIME: Record<string, string> = {
   '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
@@ -32,3 +33,30 @@ export const payloadLike = (t?: string): boolean => !!t && (t.startsWith('data:'
  *  (A base64 payload can contain `/` but never a drive letter, a dot, or a leading `./` — see payloadLike.) */
 export const looksLikePath = (t: string): boolean =>
   !t.startsWith('data:') && (/^[A-Za-z]:[\\/]/.test(t) || /^\.\.?[\\/]/.test(t) || extname(t).toLowerCase() in EXT_TYPE || extname(t).toLowerCase() in MIME)
+
+/** Asset kinds whose data is binary: sent as a `data:<mime>;base64,…` URL. The rest are text, sent as raw base64. */
+export const BINARY_TYPES = new Set(['model', 'texture', 'audio', 'font'])
+
+/** The stage a shader file holds, by its extension: .vert/.vs/.glslv → vertex, else fragment. */
+export const shaderStage = (path: string): 'vertex' | 'fragment' => {
+  const ext = extname(path).toLowerCase()
+  return ext === '.vert' || ext === '.vs' || ext === '.glslv' ? 'vertex' : 'fragment'
+}
+
+/** The relay caps a message at 4 MB, and base64 inflates ~1.37×, so a file sent in one message stays under this. */
+export const MAX_IMPORT_BYTES = 2_900_000
+
+/** A local file's bytes as base64, refused past MAX_IMPORT_BYTES (checked before reading). */
+export function readAsset(path: string): string {
+  const size = statSync(path).size
+  if (size > MAX_IMPORT_BYTES) throw new Error(`"${path}" is ${(size / 1024).toFixed(0)} KB — over the ~${Math.floor(MAX_IMPORT_BYTES / 1024)} KB limit for one file (the relay caps a message at 4 MB)`)
+  return readFileSync(path).toString('base64')
+}
+
+/** The words of a command line; a "double-quoted" word may hold spaces (`import "./my tree.glb"`). */
+export function words(line: string): string[] {
+  const out: string[] = []
+  const re = /"([^"]*)"|(\S+)/g
+  for (let m = re.exec(line); m; m = re.exec(line)) out.push(m[1] ?? m[2]!)
+  return out
+}

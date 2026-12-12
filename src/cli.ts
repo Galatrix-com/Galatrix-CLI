@@ -10,22 +10,25 @@
  * $GALATRIX_SERVER or http://localhost:4005. Commands are the same as the editor's Terminal (`help` lists them).
  */
 import * as readline from 'node:readline'
-import { existsSync, statSync, readFileSync } from 'node:fs'
-import { basename, extname } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { existsSync, statSync, realpathSync } from 'node:fs'
+import { basename, extname, join } from 'node:path'
+import { homedir } from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { connect, type ResultLine } from './session.js'
 import { takeScreenshotPath, saveImages } from './screenshot.js'
-import { MIME, EXT_TYPE, payloadLike, looksLikePath } from './localFiles.js'
+import { MIME, EXT_TYPE, BINARY_TYPES, payloadLike, looksLikePath, shaderStage, readAsset, words } from './localFiles.js'
+import { VERSION } from './version.js'
 
-export { takeScreenshotPath, saveImages }
-
-const COLORS: Record<ResultLine['kind'], string> = { cmd: '\x1b[34m', out: '', err: '\x1b[31m', ok: '\x1b[32m', info: '\x1b[90m' }
-const RESET = '\x1b[0m'
-const print = (lines: ResultLine[]) => { for (const l of lines) process.stdout.write((COLORS[l.kind] || '') + l.text + (COLORS[l.kind] ? RESET : '') + '\n') }
-
-// The relay caps a message at 4 MB. base64 inflates ~1.37×, so keep the raw file under ~2.9 MB —
-// one message per asset, by design (no chunking).
-const MAX_IMPORT_BYTES = 2_900_000
+// Colour only on a terminal, and never with NO_COLOR set: piped output stays plain text.
+const COLOR = !!process.stdout.isTTY && !process.env.NO_COLOR
+const COLORS: Record<ResultLine['kind'], string> = COLOR
+  ? { cmd: '\x1b[34m', out: '', err: '\x1b[31m', ok: '\x1b[32m', info: '\x1b[90m' }
+  : { cmd: '', out: '', err: '', ok: '', info: '' }
+const RESET = COLOR ? '\x1b[0m' : ''
+/** Text from the editor (map scripts can write to its console) with control characters removed, so it cannot
+ *  steer the terminal: retitle it, write the clipboard, or clear the screen. Tabs and newlines stay. */
+const safeText = (t: string) => t.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '')
+const print = (lines: ResultLine[]) => { for (const l of lines) process.stdout.write((COLORS[l.kind] || '') + safeText(l.text) + (COLORS[l.kind] ? RESET : '') + '\n') }
 
 const IMPORT_TYPES = new Set(['model', 'texture', 'audio', 'font', 'script', 'data', 'shader'])
 // Replace takes any kind the editor can replace in place — the asset already exists, so the type is only ever
@@ -34,89 +37,71 @@ const IMPORT_TYPES = new Set(['model', 'texture', 'audio', 'font', 'script', 'da
 const REPLACE_TYPES = new Set([...IMPORT_TYPES, 'config', 'material', 'prefab', 'uiCanvas', 'animationClip', 'sceneTemplate', 'blockGrid'])
 // Typed in any case (`replace blockgrid World ./grid.json`): the editor matches the kind without case too.
 const REPLACE_TYPE_LOWER = new Set([...REPLACE_TYPES].map((t) => t.toLowerCase()))
-const BINARY_TYPES = new Set(['model', 'texture', 'audio', 'font'])
-/** `import [<type>] <path> [name]` → read the LOCAL file here (only Node can; the browser editor can't touch a
- *  disk path) and rewrite for the editor. The TYPE is OPTIONAL — omit it and it's inferred from the file
- *  extension (`import ./water.frag` ≡ `import shader ./water.frag`, `import ./tree.glb` ≡ `import model …`).
- *  Binary assets → `data:<mime>;base64,…`, text assets (script/data/shader) → raw base64 (the editor decodes to
- *  UTF-8). Any line that doesn't resolve to a local file passes through unchanged. */
-export function expandImport(line: string): string {
-  const m = line.match(/^\s*import\s+(\S+)(?:\s+(\S+))?(?:\s+(\S+))?\s*$/i)
-  if (!m) return line
-  const [, a, b, c] = m
-  // Explicit `import <type> <path> [name]` when the 1st token is a known type AND a path follows; otherwise the
-  // 1st token IS the path (generic `import <path> [name]`, type inferred from the extension below).
-  let type: string | undefined = IMPORT_TYPES.has(a!.toLowerCase()) && b ? a!.toLowerCase() : undefined
-  const path = type ? b! : a!
-  const givenName = type ? c : b
-  if (!existsSync(path) || !statSync(path).isFile()) {
-    // Not a local file — usually the line is already the editor form `import <type> <name> <data>`. But a
-    // token that can only have meant a path, with no data payload anywhere, is a typo'd/missing file:
-    // forwarded, the editor stores the path as the asset NAME and the name token as its data.
-    if (looksLikePath(path) && ![a, b, c].some(payloadLike)) throw new Error(`"${path}" doesn't exist — nothing imported`)
-    return line
-  }
-  if (!type) {
-    type = EXT_TYPE[extname(path).toLowerCase()]
-    if (!type) throw new Error(`can't infer the asset type of "${path}"${extname(path) ? ` (${extname(path)})` : ''} — pass it explicitly, e.g. \`import <model|texture|audio|font|script|data|shader> ${path}\``)
-  }
-  const size = statSync(path).size
-  if (size > MAX_IMPORT_BYTES) throw new Error(`"${path}" is ${(size / 1024).toFixed(0)} KB — over the ~${Math.floor(MAX_IMPORT_BYTES / 1024)} KB limit (small assets only; the CLI relay caps messages at 4 MB)`)
-  const name = givenName || basename(path, extname(path))
-  const b64 = readFileSync(path).toString('base64')
-  // script/data are TEXT — the editor decodes raw base64 to UTF-8; the others need the right MIME to decode.
-  if (type === 'script' || type === 'data') return `import ${type} ${name} ${b64}`
-  // A shader file is GLSL text (one stage). Extension picks the stage: .vert/.vs → vertex, else fragment.
-  if (type === 'shader') {
-    const ext = extname(path).toLowerCase()
-    const stage = ext === '.vert' || ext === '.vs' || ext === '.glslv' ? 'vertex' : 'fragment'
-    return `import shader ${name} ${b64} ${stage}`
-  }
-  return `import ${type} ${name} data:${MIME[extname(path).toLowerCase()] || 'application/octet-stream'};base64,${b64}`
+/** The word where import/replace expect a file: shaped like a path, an absolute one (`/…`, which no asset name
+ *  starts with), or under the home folder (`~/…`, expanded here — a quoted path reaches us without the shell's help). */
+const pathWord = (t: string | undefined): string | undefined => {
+  if (!t) return undefined
+  if (/^~[\\/]/.test(t)) return join(homedir(), t.slice(2))
+  return looksLikePath(t) || /^\//.test(t) ? t : undefined
 }
 
-/** The same local-file convenience for `replace [type] <name> <path>` — swap an EXISTING asset's content
- *  in place, keeping its id (import ADDS, replace UPDATES).
+/** An asset name as the editor's command line takes it: one word. A name made from a file name gets `_` for spaces. */
+const nameFrom = (path: string) => basename(path, extname(path)).replace(/\s+/g, '_')
+const oneWord = (name: string) => { if (/\s/.test(name)) throw new Error(`"${name}": an asset name is one word — no spaces`); return name }
+
+/** `import [<type>] <path> [name]` → read the LOCAL file here (only Node can; the browser editor cannot read a disk
+ *  path) and rewrite the line in the editor's own form, `import <type> <name> <data>`. The type may be left out: the
+ *  file extension gives it (`import ./water.frag` ≡ `import shader ./water.frag`). A path with spaces goes in "quotes".
+ *  Binary assets travel as `data:<mime>;base64,…`; text assets (script, data, shader) as raw base64.
  *
- *  Without it, replace is unusable from a terminal for anything but a toy: the base64 has to travel on the
- *  command line, and a 15 KB script is past the OS argument limit before it is ever sent ("The command
- *  line is too long"). `import` grew this and `replace` did not, which made editing a map's existing
- *  script over the CLI a dead end — the one operation you most want when a live map has a bug.
+ *  A line that already carries its data (the editor's form) passes through. So does one whose path word is not
+ *  shaped like a path at all (`import script Foo e30=`): only a word that looks like a file is read. */
+export function expandImport(line: string): string {
+  const w = words(line)
+  if (w[0]?.toLowerCase() !== 'import' || w.length < 2) return line
+  const args = w.slice(1)
+  if (args.some(payloadLike)) return line // already the editor's form
+  const typed = IMPORT_TYPES.has(args[0]!.toLowerCase()) && args.length >= 2
+  const [pathArg, givenName, ...extra] = typed ? args.slice(1) : args
+  const path = pathWord(pathArg)
+  if (!path) return line
+  if (extra.length) throw new Error(`import takes [type] <path> [name] — put a path with spaces in "quotes"`)
+  if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`"${path}" doesn't exist — nothing imported`)
+  const type = typed ? args[0]!.toLowerCase() : EXT_TYPE[extname(path).toLowerCase()]
+  if (!type) throw new Error(`can't infer the asset type of "${path}"${extname(path) ? ` (${extname(path)})` : ''} — pass it explicitly, e.g. \`import <model|texture|audio|font|script|data|shader> ${path}\``)
+  const name = givenName ? oneWord(givenName) : nameFrom(path)
+  const b64 = readAsset(path)
+  if (type === 'shader') return `import shader ${name} ${b64} ${shaderStage(path)}`
+  if (BINARY_TYPES.has(type)) return `import ${type} ${name} data:${MIME[extname(path).toLowerCase()] || 'application/octet-stream'};base64,${b64}`
+  return `import ${type} ${name} ${b64}` // script / data: text the editor decodes from base64
+}
+
+/** The same convenience for `replace [<type>] <name> <path>`: swap an EXISTING asset's content in place, keeping its
+ *  id (import adds, replace updates). Without it a script's source would have to travel as base64 on the command
+ *  line, which passes the operating system's length limit at a few KB.
  *
- *  Arg order differs from import on purpose, matching each command: import is `<type> <path> [name]`
- *  (the name is optional, taken from the filename), replace is `[type] <name> <content>` (the name is
- *  required — it is which asset to overwrite). */
+ *  The word order follows each command: import is `<type> <path> [name]` (the name is optional), replace is
+ *  `[<type>] <name> <path>` (the name says which asset to overwrite). */
 export function expandReplace(line: string): string {
-  const m = line.match(/^\s*replace\s+(\S+)(?:\s+(\S+))?(?:\s+(\S+))?\s*$/i)
-  if (!m) return line
-  const [, a, b, c] = m
-  // `replace <type> <name> <path>` when the 1st token names a type and all three are present; otherwise
-  // `replace <name> <path>`, with the type inferred from the extension.
-  const typed = REPLACE_TYPE_LOWER.has(a!.toLowerCase()) && !!b && !!c
-  const name = typed ? b! : a!
-  const path = typed ? c! : b
-  if (!path || !existsSync(path) || !statSync(path).isFile()) {
-    // Same refusal as expandImport: a path-shaped token that resolves to nothing, with no payload in the
-    // line, is a missing file — not the editor form `replace <name> <b64>`.
-    if (path && looksLikePath(path) && ![a, b, c].some(payloadLike)) throw new Error(`"${path}" doesn't exist — nothing replaced`)
-    return line
-  }
+  const w = words(line)
+  if (w[0]?.toLowerCase() !== 'replace' || w.length < 3) return line
+  const args = w.slice(1)
+  if (args.some((t) => payloadLike(t) || /^[{[]/.test(t))) return line // already carries its data (base64 or JSON)
+  const typed = REPLACE_TYPE_LOWER.has(args[0]!.toLowerCase()) && args.length >= 3
+  const [name, pathArg, ...extra] = typed ? args.slice(1) : args
+  const path = pathWord(pathArg)
+  if (!path) return line
+  if (extra.length) throw new Error(`replace takes [type] <name> <path> — put a path with spaces in "quotes"`)
+  if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`"${path}" doesn't exist — nothing replaced`)
+  oneWord(name!)
   const ext = extname(path).toLowerCase()
-  // A .json is NOT inferred as `data` here, unlike import: a Configuration, a material or a prefab is .json
-  // on disk too, and naming `data` made the editor look for a data asset of that name and refuse the config
-  // it should have updated. The asset exists, so the editor resolves the NAME across every kind on its own
-  // (and asks for the type only when one name exists in several) — sent untyped, that is what happens.
-  const type = typed ? a!.toLowerCase() : ext === '.json' ? '' : EXT_TYPE[ext]
+  // A .json is NOT taken as `data` here, unlike import: a configuration, a material or a prefab is .json on disk
+  // too. The asset exists, so the editor finds it by NAME across every kind (and asks for the type only when one
+  // name exists in several) — sent without a type, that is what happens.
+  const type = typed ? args[0]!.toLowerCase() : ext === '.json' ? '' : EXT_TYPE[ext]
   if (type === undefined) throw new Error(`can't infer the asset type of "${path}"${ext ? ` (${ext})` : ''} — pass it explicitly, e.g. \`replace <model|texture|audio|font|script|data|config|shader> ${name} ${path}\``)
-  const size = statSync(path).size
-  if (size > MAX_IMPORT_BYTES) throw new Error(`"${path}" is ${(size / 1024).toFixed(0)} KB — over the ~${Math.floor(MAX_IMPORT_BYTES / 1024)} KB limit (the CLI relay caps messages at 4 MB)`)
-  const b64 = readFileSync(path).toString('base64')
-  if (type === 'shader') {
-    const stage = ext === '.vert' || ext === '.vs' || ext === '.glslv' ? 'vertex' : 'fragment'
-    return `replace shader ${name} ${b64} ${stage}`
-  }
-  // Same encoding split as import: binary kinds need their MIME to decode; everything else is TEXT that the
-  // editor decodes from raw base64 to UTF-8 (script source, or the JSON of data/config/material/…).
+  const b64 = readAsset(path)
+  if (type === 'shader') return `replace shader ${name} ${b64} ${shaderStage(path)}`
   if (BINARY_TYPES.has(type)) return `replace ${type} ${name} data:${MIME[ext] || 'application/octet-stream'};base64,${b64}`
   return type ? `replace ${type} ${name} ${b64}` : `replace ${name} ${b64}`
 }
@@ -177,9 +162,6 @@ async function sendLine(session: { send(line: string): Promise<ResultLine[]> }, 
   return saveImages(lines, out)
 }
 
-const VERSION: string = (() => {
-  try { return (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version?: string }).version ?? '0.0.0' } catch { return '0.0.0' }
-})()
 const USAGE = [
   `galatrix ${VERSION} — drive a running Galatrix editor`,
   '',
@@ -188,22 +170,35 @@ const USAGE = [
   '  galatrix --version | --help',
   '',
   '  <code>: in the editor, Editor Settings → Expose to CLI → Start.',
-  '  --server: the editor server; $GALATRIX_SERVER, else http://localhost:4005 (a local development server).',
-  '            For the hosted editor: --server https://editor-api.galatrix.com',
+  '  --server <url>: the editor server — for the editor at editor.galatrix.com, https://editor-api.galatrix.com.',
+  '            Else $GALATRIX_SERVER, else http://localhost:4005 (a local development server).',
 ].join('\n')
 
 /** Exit once stdout has written everything: a pipe on some systems writes asynchronously, and exiting at once can
  *  cut the last reply (an MCP response, a REPL result) off half-way. */
 const exitAfterOutput = (code: number) => { process.stdout.write('', () => process.exit(code)) }
 
-async function main() {
+const HELP_FLAGS = new Set(['-h', '--help', 'help'])
+
+export async function main(): Promise<void> {
+  // A reader that goes away (`galatrix pair … | head -1`) is not an error to report.
+  process.stdout.on('error', (e: NodeJS.ErrnoException) => { if (e.code === 'EPIPE') process.exit(0); throw e })
   const args = process.argv.slice(2)
-  if (args.includes('--version') || args[0] === '-v') { console.log(VERSION); return }
-  if (args.includes('--help') || args[0] === '-h' || args[0] === 'help') { console.log(USAGE); return }
-  // `--server <url>` may come anywhere; every other word is positional (the code, then a one-shot command).
-  const si = args.indexOf('--server')
-  const server = (si >= 0 && args[si + 1]) || process.env.GALATRIX_SERVER || 'http://localhost:4005'
-  const positional = args.slice(1).filter((a, i, rest) => a !== '--server' && rest[i - 1] !== '--server')
+  if (args[0] === '--version' || args[0] === '-v') { console.log(VERSION); return }
+  if (HELP_FLAGS.has(args[0] ?? '') || ((args[0] === 'pair' || args[0] === 'mcp') && HELP_FLAGS.has(args[1] ?? ''))) { console.log(USAGE); return }
+  // `--server <url>` or `--server=<url>` may come anywhere; every other word is positional (the code, then a
+  // one-shot command).
+  let server = process.env.GALATRIX_SERVER || 'http://localhost:4005'
+  const positional: string[] = []
+  for (let i = 1; i < args.length; i++) {
+    const a = args[i]!
+    if (a === '--server') {
+      const v = args[++i]
+      if (!v || v.startsWith('-')) { console.error('--server needs an address, e.g. --server https://editor-api.galatrix.com'); process.exit(1) }
+      server = v
+    } else if (a.startsWith('--server=')) server = a.slice('--server='.length)
+    else positional.push(a)
+  }
   if (args[0] === 'mcp') {
     // An MCP server for AI apps (mcp.ts). The code is optional here: the app's agent can ask the user for it
     // and call the `pair` tool. stdout is the protocol channel from here on — nothing else may print to it.
@@ -226,11 +221,9 @@ async function main() {
   try { session = await connect(server, code) } catch (e) { console.error('pairing failed:', e instanceof Error ? e.message : String(e)); process.exit(1) }
 
   if (oneShot) {
-    // A one-shot is a SCRIPTED call, so its exit status has to mean something: without this a failed command
-    // still exited 0, silently continuing `galatrix pair … "…" && next-step` and passing CI steps that had
-    // actually failed. Two failure shapes count: expandImport throwing here (unreadable path / unknown type /
-    // over the size cap) and the editor answering with `err` lines (unknown command, bad args, and the
-    // "connection lost before a result arrived" line the transport synthesises on a dropped socket).
+    // A one-shot is a scripted call, so its exit status means something (`galatrix pair … "…" && next-step`, a CI
+    // step). Two failures count: a local file that cannot be used (expandImport/expandReplace throw) and the editor
+    // answering with an `err` line (unknown command, bad arguments, or a connection lost before the answer).
     let failed = false
     try {
       // The whole chain expands BEFORE anything is sent — a bad path aborts with nothing half-done. Each
@@ -253,12 +246,13 @@ async function main() {
   // Lines still queued (a piped script) never ran: that is a failed run, not a normal end.
   let queuedLines = 0
   session.onClosed((reason) => { process.stdout.write(`\n${COLORS.info}session ended (${reason})${RESET}\n`); exitAfterOutput(queuedLines > 0 ? 1 : 0) })
-  console.log(`${COLORS.ok}paired ✓${RESET}  — same commands as the editor Terminal ("help"). Ctrl-D to quit.`)
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: 'galatrix> ' })
-  rl.prompt()
-  // Lines run one after another, in order, and stdin closing (the end of a piped script) waits for them: it used to
-  // cut the output while the commands still ran, so a "retry" of what looked failed ran them twice.
-  // (Prompting a closed readline throws, which is what used to end a piped run after its first answer.)
+  // A prompt only for a person at a terminal; piped input (a script) gets the answers alone.
+  const interactive = !!process.stdin.isTTY
+  console.log(`${COLORS.ok}paired ✓${RESET}  — same commands as the editor Terminal ("help").${interactive ? ' Ctrl-D to quit.' : ''}`)
+  const rl = readline.createInterface({ input: process.stdin, output: interactive ? process.stdout : undefined, prompt: 'galatrix> ', terminal: interactive })
+  if (interactive) rl.prompt()
+  // Lines run one after another, in order, and stdin closing (the end of a piped script) waits for them to finish.
+  // (A closed readline must not be prompted: that throws.)
   let queue: Promise<void> = Promise.resolve()
   let inputDone = false
   rl.on('line', (line) => {
@@ -266,11 +260,15 @@ async function main() {
     queue = queue.then(async () => {
       const t = line.trim()
       if (t) { try { for (const msg of expandChain(t)) print(await sendLine(session, msg)) } catch (e) { console.error(e instanceof Error ? e.message : String(e)) } }
-      if (!inputDone) rl.prompt()
+      if (interactive && !inputDone) rl.prompt()
     }).catch((e) => { console.error(e instanceof Error ? e.message : String(e)) }).finally(() => { queuedLines-- })
   })
   rl.on('close', () => { inputDone = true; void queue.then(() => { session.close(); exitAfterOutput(0) }) })
 }
 
-// Run only when executed as the CLI entry point (not when imported for testing).
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) void main()
+/** Run only as the program itself, not when imported (the tests import this file). Compared through real paths:
+ *  `npm link`, a global install and npx start the program through a link, whose path is not this file's. */
+const isMain = (() => {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) } catch { return false }
+})()
+if (isMain) void main()

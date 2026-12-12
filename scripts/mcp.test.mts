@@ -45,6 +45,7 @@ wss.on('connection', (ws: WebSocket) => {
     if (line === 'command-that-hangs') return // never answered: the editor's tab closed mid-command
     const lines =
       line === 'scene' ? [{ kind: 'out', text: 'map "Test Map" — 4 entities' }]
+      : line.startsWith('screenshot svg') ? [{ kind: 'ok', text: 'odd picture', image: 'data:image/svg+xml;base64,PHN2Zz4=' }]
       : line.startsWith('screenshot') ? [{ kind: 'ok', text: 'screenshot: scene view, 1×1 PNG (1 KB)', image: `data:image/png;base64,${PNG_B64}` }]
       : line.startsWith('getscript Sheet') ? [{ kind: 'out', text: 'Script "Sheet" is an Event Sheet — to change it, saveEventSheet with the name "Sheet" and the whole edited sheet (createScript cannot edit it). Its sheet:\n{"events":[]}' }]
       : line.startsWith('getscript Client') ? [{ kind: 'out', text: 'Script "Client" (runs on the client):\nclass Client {}' }]
@@ -178,6 +179,8 @@ try {
     const img = shot.content.find((c) => c.type === 'image')
     ok('the picture comes back as image content', img?.mimeType === 'image/png' && img?.data === PNG_B64)
     ok('…with no base64 in the text, and no file saved', !text(shot).includes(PNG_B64.slice(0, 16)) && !/saved →/.test(text(shot)), text(shot).slice(0, 80))
+    const odd = await call('command', { line: 'screenshot svg' })
+    ok('only png/jpeg/webp pictures are passed on to the app', !odd.content.some((c) => c.type === 'image'))
     ok('screenshot takes no save_to', !('save_to' in (tools.find((t) => t.name === 'screenshot')!.inputSchema.properties)))
   }
 

@@ -51,15 +51,17 @@ export function saveImages(lines: ResultLine[], out?: string, now = new Date()):
     if (!m || !m[2]) { shown.push({ kind: 'err', text: 'the picture came in a form this CLI cannot read — update the CLI' }); continue }
     const ext = FORMAT_OF_MIME[m[1]!] ?? 'png'
     n++
-    let file = out ?? `galatrix-screenshot-${stamp(now)}${n > 1 ? `-${n}` : ''}.${ext}`
-    // A name we made up must not replace a picture taken in the same second (a chain, a quick loop); one the user
-    // named is theirs to overwrite.
-    if (!out) for (let k = 2; existsSync(file); k++) file = `galatrix-screenshot-${stamp(now)}-${n > 1 ? `${n}-` : ''}${k}.${ext}`
-    if (out && n > 1) file = out.replace(/(\.[^.\\/]+)?$/, `-${n}$1`)
+    let file = out ? (n > 1 ? out.replace(/(\.[^.\\/]+)?$/, `-${n}$1`) : out) : `galatrix-screenshot-${stamp(now)}${n > 1 ? `-${n}` : ''}.${ext}`
     if (IMAGE_EXT[extname(file).toLowerCase()] !== ext) {
       const was = file
       file = file.slice(0, file.length - extname(file).length) + '.' + ext
       if (out) shown.push({ kind: 'info', text: `the editor sent a ${ext.toUpperCase()}, so it is saved as ${basename(file)}, not ${basename(was)}` })
+    }
+    // Only the exact file the user named may be overwritten. A name made here (the default, a -2 for a second
+    // picture, a swapped extension) takes the next free number rather than replace a file that is already there.
+    if (file !== out) {
+      const base = file.slice(0, file.length - extname(file).length)
+      for (let k = 2; existsSync(file); k++) file = `${base}-${k}.${ext}`
     }
     try {
       writeFileSync(file, Buffer.from(m[3]!, 'base64'))

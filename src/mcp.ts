@@ -10,16 +10,18 @@
  * stdout carries protocol messages only. Anything for a person goes to stderr.
  */
 import * as readline from 'node:readline'
-import { readFileSync } from 'node:fs'
 import { connect, type CliSession, type ResultLine } from './session.js'
-import { looksLikePath, payloadLike } from './localFiles.js'
+import { BINARY_TYPES, looksLikePath, payloadLike } from './localFiles.js'
+import { VERSION } from './version.js'
 
 /** Newest first. An app asking for one of these gets it; any other request is answered with the first. */
 export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 
-/** Tool text past this is cut, with a note. Apps cap one tool result (25K tokens by default in one of them), so
- *  stay well under: ~15K tokens. */
+/** Tool text past this is cut, with a note. Apps cap one tool result (some at about 25K tokens), so stay well
+ *  under: ~15K tokens. */
 const MAX_TEXT_CHARS = 60_000
+/** The largest picture passed on to the app, as base64 (one relay message holds 4 MB). */
+const MAX_IMAGE_B64 = 4 << 20
 /** One page of `help` (the action catalog is ~114K characters): ~10K tokens. */
 const HELP_PAGE_CHARS = 40_000
 /** Lines of context kept around each `help` search hit. */
@@ -28,9 +30,6 @@ const SEARCH_CONTEXT = 3
  *  (the editor's tab closed mid-command) must not hold the app forever. */
 const TOOL_TIMEOUT_MS = 180_000
 
-const VERSION: string = (() => {
-  try { return (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version?: string }).version ?? '0.0.0' } catch { return '0.0.0' }
-})()
 
 export const INSTRUCTIONS = [
   'Galatrix editor tools: these act on a Galatrix map open in the user\'s browser.',
@@ -50,8 +49,8 @@ interface Tool {
   description: string
   inputSchema: Json
   annotations: Json
-  /** The command line(s) to send for these arguments, or why the call is refused. */
-  line?: (a: Json) => string | { error: string }
+  /** The command line(s) to send for these arguments, or why the call is refused. (`pair` is handled apart.) */
+  line: (a: Json) => string | { error: string }
 }
 
 const str = (description: string, extra: Json = {}) => ({ type: 'string', description, ...extra })
@@ -95,7 +94,6 @@ const REFUSED: Record<string, string> = {
 }
 /** The editor takes a line starting with one of these whole; nothing after it runs as a second command. */
 const VERBATIM = new Set(['run', 'do', 'import', 'ai'])
-const BINARY_KINDS = new Set(['model', 'texture', 'audio', 'font'])
 const NO_FILES = 'this server does not read files: ask the user to run `galatrix pair <code> "import ./file"` (or "replace <name> ./file") in a terminal'
 /** An import/replace that names a file on disk. This server sends no file, so the path would reach the editor as the
  *  asset's DATA (an empty texture, reported imported). Two signs, each about where the editor reads its data: a
@@ -110,7 +108,7 @@ function namesLocalFile(seg: string): boolean {
   if (!toks.length) return false
   // A binary asset's data is never short: `import texture logo.png Logo` (the CLI's path-then-name order) puts a file
   // name in the name slot and the name in the data slot. Text kinds keep short base64 (`import script Foo.js e30=`).
-  if (verb === 'import' && BINARY_KINDS.has(words[1]?.toLowerCase() ?? '') && words.length >= 4 && !payloadLike(words[3])) return true
+  if (verb === 'import' && BINARY_TYPES.has(words[1]?.toLowerCase() ?? '') && words.length >= 4 && !payloadLike(words[3])) return true
   const onlyPath = (t: string) => /^[A-Za-z]:[\\/]/.test(t) || /^\.\.?[\\/]/.test(t) || (/[\\/]/.test(t) && looksLikePath(t) && !t.startsWith('data:'))
   if (toks.some(onlyPath)) return true
   return json < 0 && looksLikePath(words[words.length - 1]!) && !payloadLike(words[words.length - 1])
@@ -142,6 +140,7 @@ export const TOOLS: Tool[] = [
     description: 'Connect to the user\'s open Galatrix editor. The user gets the code in the editor: Editor Settings → Expose to CLI → Start. The code stays valid for the window the user chose, so pair again with the same code after a disconnect.',
     inputSchema: obj({ code: str('The pairing code, like ABCDE-FGHIJ') }, ['code']),
     annotations: { readOnlyHint: true, openWorldHint: true },
+    line: () => '', // never sent: pairing is the server's own step (pairTool)
   },
   {
     name: 'help', title: 'Editor reference',
@@ -323,8 +322,9 @@ export function toContent(lines: ResultLine[]): { content: Json[]; isError: bool
   const content: Json[] = []
   for (const l of lines) {
     if (!l.image) continue
-    const m = /^data:([^;,]+);base64,(.*)$/s.exec(l.image)
-    if (m) content.push({ type: 'image', data: m[2], mimeType: m[1] })
+    // Only the picture types the editor makes, and no bigger than one relay message: anything else is not passed on.
+    const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(l.image)
+    if (m && m[2]!.length <= MAX_IMAGE_B64) content.push({ type: 'image', data: m[2], mimeType: m[1] })
   }
   // A console entry already says `[error]`; anything else the editor refused gets the word.
   let text = lines.map((l) => (l.kind === 'err' && !l.text.startsWith('[') ? `error: ${l.text}` : l.text)).join('\n')
@@ -446,7 +446,7 @@ export function runMcpServer(opts: McpOptions): Promise<void> {
   const toolCall = async (name: string, args: Json, progressToken?: string | number): Promise<Json> => {
     const tool = TOOLS.find((t) => t.name === name)
     if (!tool) throw new UnknownTool(name)
-    const line = tool.line!(args)
+    const line = tool.line(args)
     if (typeof line !== 'string') return { content: [{ type: 'text', text: line.error }], isError: true }
     if (!line) return { content: [{ type: 'text', text: 'nothing to run' }], isError: true }
     const refused = refusal(line)

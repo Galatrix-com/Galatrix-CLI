@@ -3,7 +3,8 @@
 // Run: npm test   (builds first — it tests dist/, not src/)
 import { WebSocketServer, type WebSocket } from 'ws'
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, mkdtempSync, symlinkSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -36,6 +37,20 @@ const run = (args: string[], stdin = '') => new Promise<{ code: number; out: str
   ok('pair with no code prints the usage and fails', none.code === 1 && /galatrix pair <code>/.test(none.err))
 }
 
+// started through a link (npm link, a global install, npx) it still runs: the entry check follows real paths
+{
+  const dir = mkdtempSync(path.join(tmpdir(), 'galatrix-cli-link-'))
+  const link = path.join(dir, 'linked')
+  try {
+    symlinkSync(cliRoot, link, process.platform === 'win32' ? 'junction' : 'dir')
+    const r = await new Promise<{ code: number; out: string }>((res) => {
+      const p = spawn(process.execPath, [path.join(link, 'dist', 'cli.js'), '--version'], { stdio: ['ignore', 'pipe', 'pipe'] })
+      let out = ''; p.stdout.on('data', (d) => { out += d }); p.on('close', (code) => res({ code: code ?? -1, out }))
+    })
+    ok('run through a linked folder, it still answers', r.code === 0 && r.out.trim() === version, JSON.stringify(r.out.trim()))
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}
+
 // --server before the code works (an AI app's config may put it first)
 {
   const wss = new WebSocketServer({ port: 0, path: '/cli-relay' })
@@ -43,12 +58,27 @@ const run = (args: string[], stdin = '') => new Promise<{ code: number; out: str
   wss.on('connection', (ws: WebSocket) => ws.on('message', (raw) => {
     const m = JSON.parse(String(raw)) as Record<string, unknown>
     if (m.type === 'hello-cli') { gotCode = String(m.code); ws.send(JSON.stringify({ type: 'paired' })) }
-    else if (m.type === 'cmd') ws.send(JSON.stringify({ type: 'result', id: m.id, lines: [{ kind: 'ok', text: `did: ${m.line}` }] }))
+    else if (m.type === 'cmd') {
+      const lines = m.line === 'evil' ? [{ kind: 'out', text: 'a\x1b]0;owned\x07b\x1b[2Jc' }]
+        : m.line === 'garbage' ? 'not a list'
+        : [{ kind: 'ok', text: `did: ${m.line}` }]
+      ws.send(JSON.stringify({ type: 'result', id: m.id, lines }))
+    }
   }))
   await new Promise<void>((res) => wss.on('listening', () => res()))
   const port = (wss.address() as { port: number }).port
   const r = await run(['pair', '--server', `http://127.0.0.1:${port}`, 'ABCDE-FGHIJ', 'scene'])
   ok('pair --server <url> <code> "<cmd>" works in that order', r.code === 0 && gotCode === 'ABCDE-FGHIJ' && /did: scene/.test(r.out), `${gotCode} ${r.out.trim()}`)
+  const eq = await run(['pair', 'ABCDE-FGHIJ', `--server=http://127.0.0.1:${port}`, 'scene'])
+  ok('--server=<url> works too', eq.code === 0 && /did: scene/.test(eq.out), eq.out.trim())
+  const missing = await run(['pair', 'ABCDE-FGHIJ', '--server'])
+  ok('--server with no address is an error, not a silent localhost', missing.code === 1 && /--server needs an address/.test(missing.err), missing.err.trim())
+  const evil = await run(['pair', 'ABCDE-FGHIJ', '--server', `http://127.0.0.1:${port}`, 'evil'])
+  ok('control characters from the editor never reach the terminal', !/[\x1b\x07]/.test(evil.out) && evil.out.includes('owned'), JSON.stringify(evil.out.trim()))
+  const garbage = await run(['pair', 'ABCDE-FGHIJ', '--server', `http://127.0.0.1:${port}`, 'garbage'])
+  ok('a malformed reply is reported, not trusted', garbage.code === 1 && /cannot read/.test(garbage.out), garbage.out.trim())
+  const plain = await run(['pair', 'ABCDE-FGHIJ', '--server', `http://127.0.0.1:${port}`, 'scene'])
+  ok('piped output has no colour codes', !/\x1b\[/.test(plain.out), JSON.stringify(plain.out.slice(0, 40)))
   const bare = await run(['pair', 'ABCDE-FGHIJ', '--server', `localhost:${port}`, 'scene'])
   ok('a bare localhost address means http (not https)', bare.code === 0 && /did: scene/.test(bare.out), (bare.out + bare.err).trim().slice(0, 80))
   const lookalike = await run(['pair', 'ABCDE-FGHIJ', '--server', 'localhost.invalid', 'scene'])

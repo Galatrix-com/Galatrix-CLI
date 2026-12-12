@@ -7,34 +7,47 @@ Useful for repeatable scene edits, batch spawning, importing assets straight off
 from a script. Every command is deterministic (no AI), and scene edits are **undoable** in the editor.
 
 ```console
-node dist/cli.js pair ABCDE-FGHIJ
+node dist/cli.js pair ABCDE-FGHIJ --server https://editor-api.galatrix.com
 paired ✓  — same commands as the editor Terminal ("help"). Ctrl-D to quit.
 galatrix> spawn box Wall 0 1 0
 galatrix> tag Wall goal
 galatrix> scene
 ```
 
-## Build
+## Install
 
-Needs [Node](https://nodejs.org). From the repo root:
+Needs [Node.js](https://nodejs.org) 18 or newer. The package is not on the npm registry; build it from this repo:
 
 ```bash
+git clone https://github.com/Galatrix-com/Galatrix-CLI
+cd Galatrix-CLI
 npm install
 npm run build   # → dist/cli.js
-npm link        # optional: exposes a global `galatrix` command anywhere
+npm link        # optional: a global `galatrix` command, from any folder
 ```
 
-The only runtime dependency is `ws`, so it builds on its own.
+The only runtime dependency is `ws`. `galatrix --version` says which version you have; `galatrix --help` lists the
+ways to run it.
+
+**Point it at the editor once.** For the editor at [editor.galatrix.com](https://editor.galatrix.com), set
+`GALATRIX_SERVER` (or pass `--server https://editor-api.galatrix.com` every time):
+
+```bash
+export GALATRIX_SERVER=https://editor-api.galatrix.com            # macOS / Linux
+$env:GALATRIX_SERVER = "https://editor-api.galatrix.com"           # Windows PowerShell
+```
+
+Without it, the CLI looks for a local development server at `http://localhost:4005`.
 
 ## Pair
 
 **1. Get a code.** In the editor at [editor.galatrix.com](https://editor.galatrix.com): **Editor Settings → Expose
 to CLI → set the Window (minutes) → Start.** Copy the code (e.g. `ABCDE-FGHIJ`) and leave the editor tab open.
 
-**2. Run one command** — in a terminal on the **same machine**, from this folder:
+**2. Pair** — in a terminal on the **same machine** as the editor, from this folder:
 
 ```bash
-node dist/cli.js pair ABCDE-FGHIJ --server https://editor-api.galatrix.com
+node dist/cli.js pair ABCDE-FGHIJ
 ```
 
 You land at a `galatrix>` prompt. `Ctrl-D` to quit.
@@ -45,15 +58,9 @@ You land at a `galatrix>` prompt. `Ctrl-D` to quit.
 node dist/cli.js pair ABCDE-FGHIJ "spawn box Wall 0 1 0 ; tag Wall goal"
 ```
 
-**Server** — `--server`, else the `GALATRIX_SERVER` environment variable, else `http://localhost:4005` (a local
-development server). Set it once to drop the flag:
+**Server** — `--server <url>` (or `--server=<url>`), else `GALATRIX_SERVER`, else `http://localhost:4005`.
 
-```bash
-export GALATRIX_SERVER=https://editor-api.galatrix.com
-```
-
-Installed globally? The package exposes a `galatrix` bin — every example here works as `galatrix pair …` from
-any folder.
+With `npm link`, every example here works as `galatrix pair …` from any folder.
 
 ## Commands
 
@@ -82,7 +89,8 @@ screenshot game shot.png         # a picture of the Game window, saved here as s
 
 `import` reads the file off **your** disk and sends the bytes (the browser editor can't read a path itself).
 Models, textures, audio, fonts, scripts, data (`.json`) and shaders are recognised; keep files under ~2.9 MB
-(the relay caps a message at 4 MB).
+(the relay caps a message at 4 MB). Put a path with spaces in "quotes". A `.gltf` must carry its buffers and
+textures inside it (embedded), or use a `.glb`: only the one file is sent.
 
 ## Exit status
 
@@ -97,7 +105,8 @@ A **one-shot** run reports success through its exit code, so it composes with `&
 galatrix pair ABCDE-FGHIJ "spawn box Wall 0 1 0" && echo "only runs if the spawn worked"
 ```
 
-The interactive prompt always exits `0` — quitting a REPL isn't a failure.
+The interactive prompt exits `0` when you quit (Ctrl-D). With piped input (a script), it exits `1` if the session
+ends while lines are still queued — those never ran.
 
 ## MCP server for AI apps
 
@@ -112,7 +121,8 @@ The app asks the user for the code and calls the `pair` tool (or pass the code a
 `GALATRIX_CODE`). Tools: `pair`, `help`, `scene`, `list`, `find`, `inspect`, `get`, `get_script`, `console`,
 `camera`, `screenshot` (returns the picture), `run`, `set`, `replace_script`, `playtest`, `undo`, `command`.
 Publishing is refused, and it reads no files (imports from disk go through `galatrix pair`). On Windows, run it as
-`"command": "node", "args": ["<path>/dist/cli.js", "mcp", …]`. Needs 0.1.0 or newer (`galatrix --version`).
+`"command": "node", "args": ["C:/path/to/Galatrix-CLI/dist/cli.js", "mcp", …]` with the full path of this folder
+(`cd` here and run `pwd` to see it). Needs 0.1.0 or newer (`galatrix --version`).
 Setup, tools and troubleshooting: **https://play.galatrix.com/editor/docs/guide/ai-apps**. Source: `src/mcp.ts`.
 
 ## How it works & limits
