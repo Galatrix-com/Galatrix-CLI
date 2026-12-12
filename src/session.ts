@@ -23,6 +23,9 @@ export interface CliSession {
 }
 
 /** Pair with a running editor via the relay. Rejects on a bad/expired code, IP mismatch, etc. */
+/** A server-sent text with control characters removed, before it can be printed (an error, a close reason). */
+const clean = (s: unknown) => String(s ?? '').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '')
+
 const KINDS = new Set<ResultLine['kind']>(['cmd', 'out', 'err', 'ok', 'info'])
 /** A reply's lines, kept only in the shape this client expects (a server's reply is not trusted as is). */
 function replyLines(raw: unknown): ResultLine[] {
@@ -105,12 +108,12 @@ export function connect(serverUrl: string, code: string): Promise<CliSession> {
           break
         }
         case 'closed':
-          closedReason = String(m.reason ?? 'closed')
+          closedReason = clean(m.reason ?? 'closed')
           end(closedReason, true)
           ws.close()
           break
         case 'error':
-          if (!paired) reject(new Error(explain(String(m.error ?? 'error'))))
+          if (!paired) reject(new Error(explain(clean(m.error ?? 'error'))))
           break
       }
     })

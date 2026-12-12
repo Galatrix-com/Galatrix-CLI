@@ -16,7 +16,7 @@ import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { connect, type ResultLine } from './session.js'
 import { takeScreenshotPath, saveImages } from './screenshot.js'
-import { MIME, EXT_TYPE, BINARY_TYPES, payloadLike, looksLikePath, shaderStage, readAsset, words } from './localFiles.js'
+import { MIME, EXT_TYPE, BINARY_TYPES, payloadLike, looksLikePath, shaderStage, readAsset, words, namesLocalFile } from './localFiles.js'
 import { VERSION } from './version.js'
 
 // Colour only on a terminal, and never with NO_COLOR set: piped output stays plain text.
@@ -64,9 +64,11 @@ export function expandImport(line: string): string {
   const typed = IMPORT_TYPES.has(args[0]!.toLowerCase()) && args.length >= 2
   const [pathArg, givenName, ...extra] = typed ? args.slice(1) : args
   const path = pathWord(pathArg)
-  if (!path) return line
+  // A file named in another word (`import texture Logo ./logo.png`) would reach the editor as the asset's data.
+  if (!path) { if (namesLocalFile(line)) throw new Error('import takes [type] <path> [name] — the path comes first'); return line }
   if (extra.length) throw new Error(`import takes [type] <path> [name] — put a path with spaces in "quotes"`)
-  if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`"${path}" doesn't exist — nothing imported`)
+  if (!existsSync(path)) throw new Error(`"${path}" doesn't exist — nothing imported`)
+  if (!statSync(path).isFile()) throw new Error(`"${path}" is not a file — nothing imported`)
   const type = typed ? args[0]!.toLowerCase() : EXT_TYPE[extname(path).toLowerCase()]
   if (!type) throw new Error(`can't infer the asset type of "${path}"${extname(path) ? ` (${extname(path)})` : ''} — pass it explicitly, e.g. \`import <model|texture|audio|font|script|data|shader> ${path}\``)
   const name = givenName ? oneWord(givenName) : nameFrom(path)
@@ -90,9 +92,10 @@ export function expandReplace(line: string): string {
   const typed = REPLACE_TYPE_LOWER.has(args[0]!.toLowerCase()) && args.length >= 3
   const [name, pathArg, ...extra] = typed ? args.slice(1) : args
   const path = pathWord(pathArg)
-  if (!path) return line
+  if (!path) { if (namesLocalFile(line)) throw new Error('replace takes [type] <name> <path> — the name comes first'); return line }
   if (extra.length) throw new Error(`replace takes [type] <name> <path> — put a path with spaces in "quotes"`)
-  if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`"${path}" doesn't exist — nothing replaced`)
+  if (!existsSync(path)) throw new Error(`"${path}" doesn't exist — nothing replaced`)
+  if (!statSync(path).isFile()) throw new Error(`"${path}" is not a file — nothing replaced`)
   oneWord(name!)
   const ext = extname(path).toLowerCase()
   // A .json is NOT taken as `data` here, unlike import: a configuration, a material or a prefab is .json on disk

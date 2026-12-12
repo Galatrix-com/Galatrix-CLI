@@ -11,7 +11,7 @@
  */
 import * as readline from 'node:readline'
 import { connect, type CliSession, type ResultLine } from './session.js'
-import { BINARY_TYPES, looksLikePath, payloadLike } from './localFiles.js'
+import { namesLocalFile } from './localFiles.js'
 import { VERSION } from './version.js'
 
 /** Newest first. An app asking for one of these gets it; any other request is answered with the first. */
@@ -95,25 +95,6 @@ const REFUSED: Record<string, string> = {
 /** The editor takes a line starting with one of these whole; nothing after it runs as a second command. */
 const VERBATIM = new Set(['run', 'do', 'import', 'ai'])
 const NO_FILES = 'this server does not read files: ask the user to run `galatrix pair <code> "import ./file"` (or "replace <name> ./file") in a terminal'
-/** An import/replace that names a file on disk. This server sends no file, so the path would reach the editor as the
- *  asset's DATA (an empty texture, reported imported). Two signs, each about where the editor reads its data: a
- *  token that can only be a path (`./x`, `C:/x`, `art/x.png`), or a data position — the last word — holding a file
- *  name (`import texture Logo logo.png`). A JSON value (from the first `{` or `[`) is data, never checked. */
-function namesLocalFile(seg: string): boolean {
-  const words = seg.trim().split(/\s+/)
-  const verb = words[0]?.toLowerCase()
-  if (verb !== 'import' && verb !== 'replace') return false
-  const json = words.findIndex((w) => /^[{[]/.test(w))
-  const toks = (json >= 0 ? words.slice(1, json) : words.slice(1)).filter((t) => !payloadLike(t))
-  if (!toks.length) return false
-  // A binary asset's data is never short: `import texture logo.png Logo` (the CLI's path-then-name order) puts a file
-  // name in the name slot and the name in the data slot. Text kinds keep short base64 (`import script Foo.js e30=`).
-  if (verb === 'import' && BINARY_TYPES.has(words[1]?.toLowerCase() ?? '') && words.length >= 4 && !payloadLike(words[3])) return true
-  const onlyPath = (t: string) => /^[A-Za-z]:[\\/]/.test(t) || /^\.\.?[\\/]/.test(t) || (/[\\/]/.test(t) && looksLikePath(t) && !t.startsWith('data:'))
-  if (toks.some(onlyPath)) return true
-  return json < 0 && looksLikePath(words[words.length - 1]!) && !payloadLike(words[words.length - 1])
-}
-
 /** Why the editor must not get this line, or null. The editor splits a chain only at a `;`, so the first word after
  *  EVERY `;` is checked, quoted or not: a copy of its quote rules could disagree with it (an escaped quote) and let
  *  a command through. The price is a rare false refusal, a `; publish` inside a quoted value. */

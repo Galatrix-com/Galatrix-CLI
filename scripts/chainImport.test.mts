@@ -164,6 +164,12 @@ try {
     let threw = ''
     try { expandChain(`import audio ${wavA} Name extra`) } catch (e) { threw = String(e) }
     ok('extra words after [type] <path> [name] are refused, not sent with the raw path', /put a path with spaces in "quotes"/.test(threw), threw)
+    let misplaced = ''
+    try { expandChain(`import texture Logo ${wavA}`) } catch (e) { misplaced = String(e) }
+    ok('a path in the name slot is refused (it would be sent as the data)', /the path comes first/.test(misplaced), misplaced)
+    let folder = ''
+    try { expandChain(`import audio "${tmp}${path.sep}" Snd`) } catch (e) { folder = String(e) }
+    ok('a folder is "not a file", not "doesn\'t exist"', /is not a file/.test(folder), folder)
     const cwd = process.cwd()
     process.chdir(tmp)
     try {

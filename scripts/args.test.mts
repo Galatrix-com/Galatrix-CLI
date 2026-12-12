@@ -57,6 +57,7 @@ const run = (args: string[], stdin = '') => new Promise<{ code: number; out: str
   let gotCode = ''
   wss.on('connection', (ws: WebSocket) => ws.on('message', (raw) => {
     const m = JSON.parse(String(raw)) as Record<string, unknown>
+    if (m.type === 'hello-cli' && m.code === 'EVILCODE') { ws.send(JSON.stringify({ type: 'error', error: 'x\x1b]0;owned\x07\x1b[2J' })); return }
     if (m.type === 'hello-cli') { gotCode = String(m.code); ws.send(JSON.stringify({ type: 'paired' })) }
     else if (m.type === 'cmd') {
       const lines = m.line === 'evil' ? [{ kind: 'out', text: 'a\x1b]0;owned\x07b\x1b[2Jc' }]
@@ -75,6 +76,8 @@ const run = (args: string[], stdin = '') => new Promise<{ code: number; out: str
   ok('--server with no address is an error, not a silent localhost', missing.code === 1 && /--server needs an address/.test(missing.err), missing.err.trim())
   const evil = await run(['pair', 'ABCDE-FGHIJ', '--server', `http://127.0.0.1:${port}`, 'evil'])
   ok('control characters from the editor never reach the terminal', !/[\x1b\x07]/.test(evil.out) && evil.out.includes('owned'), JSON.stringify(evil.out.trim()))
+  const evilErr = await run(['pair', 'EVILCODE', '--server', `http://127.0.0.1:${port}`, 'scene'])
+  ok('a server error message is printed without control characters', evilErr.code === 1 && !/[\x1b\x07]/.test(evilErr.err) && /owned/.test(evilErr.err), JSON.stringify(evilErr.err.trim()))
   const garbage = await run(['pair', 'ABCDE-FGHIJ', '--server', `http://127.0.0.1:${port}`, 'garbage'])
   ok('a malformed reply is reported, not trusted', garbage.code === 1 && /cannot read/.test(garbage.out), garbage.out.trim())
   const plain = await run(['pair', 'ABCDE-FGHIJ', '--server', `http://127.0.0.1:${port}`, 'scene'])

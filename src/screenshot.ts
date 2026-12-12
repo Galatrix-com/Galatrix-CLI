@@ -52,16 +52,17 @@ export function saveImages(lines: ResultLine[], out?: string, now = new Date()):
     const ext = FORMAT_OF_MIME[m[1]!] ?? 'png'
     n++
     let file = out ? (n > 1 ? out.replace(/(\.[^.\\/]+)?$/, `-${n}$1`) : out) : `galatrix-screenshot-${stamp(now)}${n > 1 ? `-${n}` : ''}.${ext}`
-    if (IMAGE_EXT[extname(file).toLowerCase()] !== ext) {
-      const was = file
-      file = file.slice(0, file.length - extname(file).length) + '.' + ext
-      if (out) shown.push({ kind: 'info', text: `the editor sent a ${ext.toUpperCase()}, so it is saved as ${basename(file)}, not ${basename(was)}` })
-    }
+    const asked = file
+    if (IMAGE_EXT[extname(file).toLowerCase()] !== ext) file = file.slice(0, file.length - extname(file).length) + '.' + ext
     // Only the exact file the user named may be overwritten. A name made here (the default, a -2 for a second
     // picture, a swapped extension) takes the next free number rather than replace a file that is already there.
     if (file !== out) {
       const base = file.slice(0, file.length - extname(file).length)
       for (let k = 2; existsSync(file); k++) file = `${base}-${k}.${ext}`
+    }
+    if (out && file !== asked) {
+      const why = IMAGE_EXT[extname(asked).toLowerCase()] !== ext ? `the editor sent a ${ext.toUpperCase()}` : `${basename(asked)} already exists`
+      shown.push({ kind: 'info', text: `${why}, so it is saved as ${basename(file)}, not ${basename(asked)}` })
     }
     try {
       writeFileSync(file, Buffer.from(m[3]!, 'base64'))

@@ -60,3 +60,23 @@ export function words(line: string): string[] {
   for (let m = re.exec(line); m; m = re.exec(line)) out.push(m[1] ?? m[2]!)
   return out
 }
+
+/** An import/replace that names a file on disk. Sent as is, the path would reach the editor as the
+ *  asset's DATA (an empty texture, reported imported). Two signs, each about where the editor reads its data: a
+ *  token that can only be a path (`./x`, `C:/x`, `art/x.png`), or a data position — the last word — holding a file
+ *  name (`import texture Logo logo.png`). A JSON value (from the first `{` or `[`) is data, never checked. */
+export function namesLocalFile(seg: string): boolean {
+  const words = seg.trim().split(/\s+/)
+  const verb = words[0]?.toLowerCase()
+  if (verb !== 'import' && verb !== 'replace') return false
+  const json = words.findIndex((w) => /^[{[]/.test(w))
+  const toks = (json >= 0 ? words.slice(1, json) : words.slice(1)).filter((t) => !payloadLike(t))
+  if (!toks.length) return false
+  // A binary asset's data is never short: `import texture logo.png Logo` (the CLI's path-then-name order) puts a file
+  // name in the name slot and the name in the data slot. Text kinds keep short base64 (`import script Foo.js e30=`).
+  if (verb === 'import' && BINARY_TYPES.has(words[1]?.toLowerCase() ?? '') && words.length >= 4 && !payloadLike(words[3])) return true
+  const onlyPath = (t: string) => /^[A-Za-z]:[\\/]/.test(t) || /^\.\.?[\\/]/.test(t) || (/[\\/]/.test(t) && looksLikePath(t) && !t.startsWith('data:'))
+  if (toks.some(onlyPath)) return true
+  return json < 0 && looksLikePath(words[words.length - 1]!) && !payloadLike(words[words.length - 1])
+}
+
