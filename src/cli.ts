@@ -7,14 +7,15 @@
  *      or, for an AI app that speaks MCP:  galatrix mcp [CODE] [--server <url>]   (mcp.ts)
  *
  * With a one-shot command it runs it and exits; otherwise it opens a REPL. The server defaults to
- * $GALATRIX_SERVER or http://localhost:4005. Commands are the same as the editor's Terminal (`help` lists them).
+ * $GALATRIX_SERVER, else the hosted editor (DEFAULT_SERVER). Commands are the same as the editor's Terminal
+ * (`help` lists them).
  */
 import * as readline from 'node:readline'
 import { existsSync, statSync, realpathSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { connect, type ResultLine } from './session.js'
+import { connect, DEFAULT_SERVER, type ResultLine } from './session.js'
 import { takeScreenshotPath, saveImages } from './screenshot.js'
 import { MIME, EXT_TYPE, BINARY_TYPES, payloadLike, looksLikePath, shaderStage, readAsset, words, namesLocalFile } from './localFiles.js'
 import { VERSION } from './version.js'
@@ -173,8 +174,8 @@ const USAGE = [
   '  galatrix --version | --help',
   '',
   '  <code>: in the editor, Editor Settings → Expose to CLI → Start.',
-  '  --server <url>: the editor server — for the editor at editor.galatrix.com, https://editor-api.galatrix.com.',
-  '            Else $GALATRIX_SERVER, else http://localhost:4005 (a local development server).',
+  '  --server <url>: the editor server. Else $GALATRIX_SERVER, else the editor at editor.galatrix.com',
+  `            (${DEFAULT_SERVER}). A local development server: --server http://localhost:4005.`,
 ].join('\n')
 
 /** Exit once stdout has written everything: a pipe on some systems writes asynchronously, and exiting at once can
@@ -191,13 +192,13 @@ export async function main(): Promise<void> {
   if (HELP_FLAGS.has(args[0] ?? '') || ((args[0] === 'pair' || args[0] === 'mcp') && HELP_FLAGS.has(args[1] ?? ''))) { console.log(USAGE); return }
   // `--server <url>` or `--server=<url>` may come anywhere; every other word is positional (the code, then a
   // one-shot command).
-  let server = process.env.GALATRIX_SERVER || 'http://localhost:4005'
+  let server = process.env.GALATRIX_SERVER || DEFAULT_SERVER
   const positional: string[] = []
   for (let i = 1; i < args.length; i++) {
     const a = args[i]!
     if (a === '--server') {
       const v = args[++i]
-      if (!v || v.startsWith('-')) { console.error('--server needs an address, e.g. --server https://editor-api.galatrix.com'); process.exit(1) }
+      if (!v || v.startsWith('-')) { console.error('--server needs an address, e.g. --server http://localhost:4005'); process.exit(1) }
       server = v
     } else if (a.startsWith('--server=')) server = a.slice('--server='.length)
     else positional.push(a)

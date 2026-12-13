@@ -13,22 +13,22 @@ The window now stays open for the whole duration you picked — backgrounding th
 Build it once (`npm install && npm run build`), then from the CLI folder:
 
 ```
-node dist/cli.js pair ABCDE-FGHIJ --server https://editor-api.galatrix.com
+node dist/cli.js pair ABCDE-FGHIJ
 ```
 
 That opens a REPL — type commands (`scene`, `spawn box Wall 0 1 0`, `select all`, `help`), `Ctrl-D` to quit.
 One-shot (runs a `;`-chain and exits):
 
 ```
-node dist/cli.js pair ABCDE-FGHIJ --server https://editor-api.galatrix.com "spawn box Wall 0 1 0 ; tag Wall goal"
+node dist/cli.js pair ABCDE-FGHIJ "spawn box Wall 0 1 0 ; tag Wall goal"
 ```
 
 If the package is installed globally, the same commands work as `galatrix pair …` from any folder.
 
-`--server https://editor-api.galatrix.com` is the editor at editor.galatrix.com; set `GALATRIX_SERVER` to it to
-drop the flag. Without either, the CLI looks for a local development server at `http://localhost:4005`.
+The CLI talks to the editor at editor.galatrix.com by default. For a local development server, pass
+`--server http://localhost:4005` or set `GALATRIX_SERVER` to it.
 
-An AI app that supports MCP servers can use the same window: `galatrix mcp [code] --server <url>` (see the README).
+An AI app that supports MCP servers can use the same window: `galatrix mcp [code]` (see the README).
 
 ## Good to know
 

@@ -5,6 +5,10 @@
  */
 import { WebSocket } from 'ws'
 
+/** The editor server behind editor.galatrix.com: the default unless `--server` or $GALATRIX_SERVER says otherwise
+ *  (a local development server is `GALATRIX_SERVER=http://localhost:4005`). */
+export const DEFAULT_SERVER = 'https://editor-api.galatrix.com'
+
 /** The relay's cap on one message (4 MB), in bytes, less room for the frame. */
 export const RELAY_MAX_BYTES = (4 << 20) - 4096
 /** How long pairing may take before it is given up. */
@@ -135,8 +139,8 @@ export function connect(serverUrl: string, code: string): Promise<CliSession> {
 export function connectError(serverUrl: string, e: unknown): string {
   const raw = e instanceof Error ? e.message : String(e)
   const code = (e as { code?: string } | null)?.code ?? ''
-  const hosted = 'for the hosted editor, use --server https://editor-api.galatrix.com'
-  if (code === 'ECONNREFUSED' || /ECONNREFUSED/.test(raw)) return `nothing is answering at ${serverUrl} — ${hosted} (the default, http://localhost:4005, is a local development server)`
+  const hosted = `for the hosted editor, use --server ${DEFAULT_SERVER} (the default when GALATRIX_SERVER is not set)`
+  if (code === 'ECONNREFUSED' || /ECONNREFUSED/.test(raw)) return `nothing is answering at ${serverUrl} — start that server, or ${hosted}`
   if (code === 'ENOTFOUND' || code === 'EAI_AGAIN' || /ENOTFOUND|EAI_AGAIN/.test(raw)) return `can't find the server ${serverUrl} — check the address; ${hosted}`
   if (/Unexpected server response/.test(raw)) return `${serverUrl} answered, but it is not a Galatrix editor server (${raw.replace(/^.*response: /, 'HTTP ')}) — ${hosted}`
   return raw
