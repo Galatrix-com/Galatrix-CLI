@@ -7,16 +7,54 @@ Useful for repeatable scene edits, batch spawning, importing assets straight off
 from a script. Every command is deterministic (no AI), and scene edits are **undoable** in the editor.
 
 ```console
-node dist/cli.js pair ABCDE-FGHIJ --server https://editor-api.galatrix.com
+npx -y @galatrix/cli pair ABCDE-FGHIJ --server https://editor-api.galatrix.com
 paired ✓  — same commands as the editor Terminal ("help"). Ctrl-D to quit.
 galatrix> spawn box Wall 0 1 0
 galatrix> tag Wall goal
 galatrix> scene
 ```
 
+## Set it up from your AI agent
+
+Let Claude Code, Codex, Cursor or another AI agent build in the editor with you. Pick your agent: it gets a
+short setup prompt, checks for Node.js, asks you for a pairing code and starts building.
+
+<!-- Cursor opens straight from here. The other apps open through galatrix.com/mcp/, because GitHub drops
+     app links (claude://, codex://, vscode://). The prompt itself lives in src/data/agents.ts in the
+     galatrix.com repo; this Cursor link carries a copy of it. -->
+[![Claude Code](https://img.shields.io/badge/Set_up_in-Claude_Code-22d3ee?style=for-the-badge&labelColor=0b1220)](https://galatrix.com/mcp/#claude-code)
+[![Codex](https://img.shields.io/badge/Set_up_in-Codex-22d3ee?style=for-the-badge&labelColor=0b1220)](https://galatrix.com/mcp/#codex)
+[![Cursor](https://img.shields.io/badge/Set_up_in-Cursor-22d3ee?style=for-the-badge&labelColor=0b1220)](https://cursor.com/link/prompt?text=Set%20up%20the%20Galatrix%20CLI%20so%20you%20can%20build%20my%20game%20with%20me%20in%20the%20Galatrix%20editor.%0A1.%20Check%20that%20%60node%20--version%60%20prints%2018%20or%20newer.%20If%20Node%20is%20missing%2C%20ask%20me%20before%20you%20install%20it.%0A2.%20Ask%20me%20for%20a%20pairing%20code.%20I%20get%20one%20in%20the%20editor%20at%20https%3A%2F%2Feditor.galatrix.com%20under%20Editor%20Settings%20%3E%20Expose%20to%20CLI%20%3E%20Start%2C%20and%20I%20keep%20that%20tab%20open%20on%20this%20computer.%0A3.%20Test%20the%20link%3A%20%60npx%20-y%20%40galatrix%2Fcli%20pair%20%3CCODE%3E%20--server%20https%3A%2F%2Feditor-api.galatrix.com%20%22scene%22%60.%20In%20Windows%20PowerShell%2C%20type%20%60npx.cmd%60%20for%20%60npx%60.%0A4.%20Build%20with%20one-shot%20commands%20in%20that%20same%20form%2C%20chaining%20several%20with%20%22%20%3B%20%22.%20Run%20%60help%60%20once%20to%20learn%20them.%20To%20check%20your%20work%2C%20run%20%60screenshot%20shot.png%60%20and%20look%20at%20the%20picture.%0A5.%20Then%20offer%20to%20add%20the%20Galatrix%20MCP%20server%20to%20your%20settings%20for%20next%20time%3A%20command%20%60npx%60%2C%20args%20%60-y%20%40galatrix%2Fcli%20mcp%20--server%20https%3A%2F%2Feditor-api.galatrix.com%60.%0ALeave%20%60publish%60%20to%20me.%20Full%20guide%3A%20https%3A%2F%2Feditor.galatrix.com%2Feditor%2Fdocs%2Fguide%2Fai-apps)
+[![VS Code](https://img.shields.io/badge/Set_up_in-VS_Code-22d3ee?style=for-the-badge&labelColor=0b1220)](https://galatrix.com/mcp/#vscode)
+[![Antigravity](https://img.shields.io/badge/Set_up_in-Antigravity-22d3ee?style=for-the-badge&labelColor=0b1220)](https://galatrix.com/mcp/#antigravity)
+[![Copy the prompt](https://img.shields.io/badge/Any_agent-Copy_the_prompt-4b8dff?style=for-the-badge&labelColor=0b1220)](https://galatrix.com/mcp/#top)
+
+Or add the MCP server yourself, once (see [MCP server for AI apps](#mcp-server-for-ai-apps)):
+
+```bash
+claude mcp add --scope user galatrix -- npx -y @galatrix/cli mcp --server https://editor-api.galatrix.com
+codex mcp add galatrix -- npx -y @galatrix/cli mcp --server https://editor-api.galatrix.com
+```
+
 ## Install
 
-Needs [Node.js](https://nodejs.org) 18 or newer. The package is not on the npm registry; build it from this repo:
+Needs [Node.js](https://nodejs.org) 18 or newer. Run it with `npx`, nothing to install first:
+
+```bash
+npx -y @galatrix/cli --help
+```
+
+Or install the `galatrix` command once, for any folder:
+
+```bash
+npm install -g @galatrix/cli
+galatrix --version
+```
+
+The only runtime dependency is `ws`. `galatrix --version` says which version you have; `galatrix --help` lists the
+ways to run it.
+
+**From source:**
 
 ```bash
 git clone https://github.com/Galatrix-com/Galatrix-CLI
@@ -25,9 +63,6 @@ npm install
 npm run build   # → dist/cli.js
 npm link        # optional: a global `galatrix` command, from any folder
 ```
-
-The only runtime dependency is `ws`. `galatrix --version` says which version you have; `galatrix --help` lists the
-ways to run it.
 
 **Point it at the editor once.** For the editor at [editor.galatrix.com](https://editor.galatrix.com), set
 `GALATRIX_SERVER` (or pass `--server https://editor-api.galatrix.com` every time):
@@ -44,10 +79,10 @@ Without it, the CLI looks for a local development server at `http://localhost:40
 **1. Get a code.** In the editor at [editor.galatrix.com](https://editor.galatrix.com): **Editor Settings → Expose
 to CLI → set the Window (minutes) → Start.** Copy the code (e.g. `ABCDE-FGHIJ`) and leave the editor tab open.
 
-**2. Pair** — in a terminal on the **same machine** as the editor, from this folder:
+**2. Pair** — in a terminal on the **same machine** as the editor:
 
 ```bash
-node dist/cli.js pair ABCDE-FGHIJ
+galatrix pair ABCDE-FGHIJ
 ```
 
 You land at a `galatrix>` prompt. `Ctrl-D` to quit.
@@ -55,12 +90,13 @@ You land at a `galatrix>` prompt. `Ctrl-D` to quit.
 **One-shot** — run a `;`-chain and exit instead of opening the prompt:
 
 ```bash
-node dist/cli.js pair ABCDE-FGHIJ "spawn box Wall 0 1 0 ; tag Wall goal"
+galatrix pair ABCDE-FGHIJ "spawn box Wall 0 1 0 ; tag Wall goal"
 ```
 
 **Server** — `--server <url>` (or `--server=<url>`), else `GALATRIX_SERVER`, else `http://localhost:4005`.
 
-With `npm link`, every example here works as `galatrix pair …` from any folder.
+Without a global install, every example here works as `npx -y @galatrix/cli pair …`; from a source checkout, as
+`node dist/cli.js pair …`.
 
 ## Commands
 
@@ -114,15 +150,18 @@ ends while lines are still queued — those never ran.
 stdin/stdout. Add it to the app's MCP config:
 
 ```json
-{ "mcpServers": { "galatrix": { "command": "galatrix", "args": ["mcp", "--server", "https://editor-api.galatrix.com"] } } }
+{ "mcpServers": { "galatrix": { "command": "npx", "args": ["-y", "@galatrix/cli", "mcp", "--server", "https://editor-api.galatrix.com"] } } }
 ```
+
+One-click and per-app setup (Claude Code, Codex, Cursor, Claude Desktop): **https://galatrix.com/mcp/**.
 
 The app asks the user for the code and calls the `pair` tool (or pass the code after `mcp`, or set
 `GALATRIX_CODE`). Tools: `pair`, `help`, `scene`, `list`, `find`, `inspect`, `get`, `get_script`, `console`,
 `camera`, `screenshot` (returns the picture), `run`, `set`, `replace_script`, `playtest`, `undo`, `command`.
-Publishing is refused, and it reads no files (imports from disk go through `galatrix pair`). On Windows, run it as
-`"command": "node", "args": ["C:/path/to/Galatrix-CLI/dist/cli.js", "mcp", …]` with the full path of this folder
-(`cd` here and run `pwd` to see it). Needs 0.1.0 or newer (`galatrix --version`).
+Publishing is refused, and it reads no files (imports from disk go through `galatrix pair`). On Windows, an app
+that can't start `npx` directly runs it as `"command": "cmd", "args": ["/c", "npx", "-y", "@galatrix/cli", "mcp", …]`;
+from a source checkout, as `"command": "node", "args": ["C:/path/to/Galatrix-CLI/dist/cli.js", "mcp", …]`.
+Needs 0.1.0 or newer (`galatrix --version`).
 Setup, tools and troubleshooting: **https://play.galatrix.com/editor/docs/guide/ai-apps**. Source: `src/mcp.ts`.
 
 ## How it works & limits
