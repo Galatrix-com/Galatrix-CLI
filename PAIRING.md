@@ -10,20 +10,21 @@ The window now stays open for the whole duration you picked — backgrounding th
 
 ## 2. In a terminal (same machine as the editor)
 
-Build it once (`npm install && npm run build`), then from the CLI folder:
+With Node.js 18 or newer, nothing to install first:
 
 ```
-node dist/cli.js pair ABCDE-FGHIJ
+npx -y @galatrix/cli pair ABCDE-FGHIJ
 ```
 
 That opens a REPL — type commands (`scene`, `spawn box Wall 0 1 0`, `select all`, `help`), `Ctrl-D` to quit.
 One-shot (runs a `;`-chain and exits):
 
 ```
-node dist/cli.js pair ABCDE-FGHIJ "spawn box Wall 0 1 0 ; tag Wall goal"
+npx -y @galatrix/cli pair ABCDE-FGHIJ "spawn box Wall 0 1 0 ; tag Wall goal"
 ```
 
-If the package is installed globally, the same commands work as `galatrix pair …` from any folder.
+After `npm install -g @galatrix/cli` the same commands are `galatrix pair …`. In Windows PowerShell, type
+`npx.cmd` (or `galatrix.cmd`). From a source checkout, build it and run `node dist/cli.js pair …` instead.
 
 The CLI talks to the editor at editor.galatrix.com by default. For a local development server, pass
 `--server http://localhost:4005` or set `GALATRIX_SERVER` to it.

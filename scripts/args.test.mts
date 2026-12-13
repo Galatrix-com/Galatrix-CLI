@@ -97,6 +97,10 @@ const run = (args: string[], stdin = '') => new Promise<{ code: number; out: str
   ok('unknown host → check the address', /can't find the server/.test(notFound), notFound)
   const notOurs = connectError('https://example.com', new Error('Unexpected server response: 404'))
   ok('another server → not a Galatrix editor server', /not a Galatrix editor server \(HTTP 404\)/.test(notOurs), notOurs)
+  const offline = connectError('https://editor-api.galatrix.com/', Object.assign(new Error('getaddrinfo ENOTFOUND editor-api.galatrix.com'), { code: 'ENOTFOUND' }))
+  ok('the default server unreachable → check the connection, not --server', /check your internet connection/.test(offline) && !/--server/.test(offline), offline)
+  const down = connectError('https://editor-api.galatrix.com', new Error('Unexpected server response: 502'))
+  ok('the default server failing → try again, not --server', /not answering \(HTTP 502\)/.test(down) && !/--server/.test(down), down)
   const dead = await run(['pair', 'ABCDE-FGHIJ', '--server', 'http://127.0.0.1:1', 'scene'])
   ok('a real refused connection reads that way', dead.code === 1 && /nothing is answering/.test(dead.err), dead.err.trim())
 }

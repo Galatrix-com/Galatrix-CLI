@@ -139,10 +139,17 @@ export function connect(serverUrl: string, code: string): Promise<CliSession> {
 export function connectError(serverUrl: string, e: unknown): string {
   const raw = e instanceof Error ? e.message : String(e)
   const code = (e as { code?: string } | null)?.code ?? ''
+  const status = raw.replace(/^.*response: /, 'HTTP ')
+  // The hosted editor itself failing: the address is right, so say what else to check.
+  if (serverUrl.replace(/\/+$/, '') === DEFAULT_SERVER) {
+    if (code === 'ENOTFOUND' || code === 'EAI_AGAIN' || /ENOTFOUND|EAI_AGAIN/.test(raw)) return `can't reach ${serverUrl} — check your internet connection`
+    if (code === 'ECONNREFUSED' || /ECONNREFUSED/.test(raw) || /Unexpected server response/.test(raw)) return `the editor server at ${serverUrl} is not answering${/Unexpected server response/.test(raw) ? ` (${status})` : ''} — try again in a minute`
+    return raw
+  }
   const hosted = `for the hosted editor, use --server ${DEFAULT_SERVER} (the default when GALATRIX_SERVER is not set)`
   if (code === 'ECONNREFUSED' || /ECONNREFUSED/.test(raw)) return `nothing is answering at ${serverUrl} — start that server, or ${hosted}`
   if (code === 'ENOTFOUND' || code === 'EAI_AGAIN' || /ENOTFOUND|EAI_AGAIN/.test(raw)) return `can't find the server ${serverUrl} — check the address; ${hosted}`
-  if (/Unexpected server response/.test(raw)) return `${serverUrl} answered, but it is not a Galatrix editor server (${raw.replace(/^.*response: /, 'HTTP ')}) — ${hosted}`
+  if (/Unexpected server response/.test(raw)) return `${serverUrl} answered, but it is not a Galatrix editor server (${status}) — ${hosted}`
   return raw
 }
 

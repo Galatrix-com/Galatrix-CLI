@@ -159,7 +159,8 @@ The app asks the user for the code and calls the `pair` tool (or pass the code a
 Publishing is refused, and it reads no files (imports from disk go through `galatrix pair`). On Windows, an app
 that can't start `npx` directly runs it as `"command": "cmd", "args": ["/c", "npx", "-y", "@galatrix/cli", "mcp", …]`;
 from a source checkout, as `"command": "node", "args": ["C:/path/to/Galatrix-CLI/dist/cli.js", "mcp", …]`.
-Needs 0.1.0 or newer (`galatrix --version`).
+`npx` runs a copy installed with `npm install -g` or `npm link` when there is one, whatever its version: keep it
+current (`npm install -g @galatrix/cli@latest`), or remove it (`npm uninstall -g @galatrix/cli`).
 Setup, tools and troubleshooting: **https://play.galatrix.com/editor/docs/guide/ai-apps**. Source: `src/mcp.ts`.
 
 ## How it works & limits
