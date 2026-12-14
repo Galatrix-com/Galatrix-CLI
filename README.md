@@ -152,7 +152,7 @@ stdin/stdout. Add it to the app's MCP config:
 ```
 
 One-click and per-app setup (Claude Code, Codex, Cursor, Claude Desktop): **https://galatrix.com/mcp/**.
-For Claude Desktop there is also a one-click extension, `galatrix.mcpb`, on that page: open it and Claude Desktop
+For Claude Desktop there is also a one-click extension, `galatrix.mcpb`, on that page: drag it into Claude Desktop and it
 installs the server, Node.js included. `npm run mcpb` builds it from `mcpb/manifest.json`.
 
 The app asks the user for the code and calls the `pair` tool (or pass the code after `mcp`, or set
@@ -179,6 +179,19 @@ Pairing redeems a **code** over a WebSocket relay. The code works for the whole 
 Everything the editor Terminal does works over the bridge — scene edits, reads, `save` (the local autosave) and
 `publish` (submits for review) — **except `ai`**: the editor's AI Chat stays in the editor. (`galatrix mcp` also
 refuses `publish`: publishing is the person's own step.)
+
+## Network and data
+
+The CLI and its MCP server talk to one place: the Galatrix editor server, `https://editor-api.galatrix.com`
+by default (or the server you set with `--server` / `GALATRIX_SERVER`), over a WebSocket. It sends the pairing
+code and the editor commands you or your AI app run, and receives their results, including screenshots of the
+scene. Nothing else: no telemetry, no analytics, no other hosts. It stores nothing on disk between runs.
+`galatrix mcp` reads no local files; `galatrix pair` reads a file only when you `import` it, and writes one only
+when you `screenshot` to a file name.
+
+As a Claude Code plugin (`.claude-plugin/`), it runs the same MCP server from npm, pinned in `.mcp.json`:
+`/plugin marketplace add Galatrix-com/Galatrix-CLI`, then `/plugin install galatrix@galatrix`. When releasing,
+bump the version in `package.json`, `server.json`, `.mcp.json` and `.claude-plugin/plugin.json` together.
 
 ## Docs
 

@@ -1,0 +1,12 @@
+{
+  "name": "galatrix",
+  "description": "Galatrix game-making tools for Claude Code",
+  "owner": { "name": "Galatrix", "url": "https://github.com/Galatrix-com" },
+  "plugins": [
+    {
+      "name": "galatrix",
+      "source": "./",
+      "description": "Build 3D games with Claude in the Galatrix editor"
+    }
+  ]
+}

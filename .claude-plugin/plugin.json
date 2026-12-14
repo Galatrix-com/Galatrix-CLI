@@ -1,0 +1,16 @@
+{
+  "name": "galatrix",
+  "displayName": "Galatrix",
+  "version": "0.1.2",
+  "description": "Build 3D games with Claude in the Galatrix editor: read the scene, build, write scripts, play-test and check the work with screenshots.",
+  "author": { "name": "Galatrix", "url": "https://galatrix.com" },
+  "homepage": "https://galatrix.com/mcp/",
+  "repository": "https://github.com/Galatrix-com/Galatrix-CLI",
+  "license": "Apache-2.0",
+  "keywords": ["galatrix", "game-development", "game-engine", "3d", "game-maker"],
+  "icon": "./mcpb/icon.png",
+  "documentationUrl": "https://editor.galatrix.com/editor/docs/guide/ai-apps",
+  "supportUrl": "https://github.com/Galatrix-com/Galatrix-CLI/issues",
+  "privacyPolicyUrl": "https://galatrix.com/privacy-policy/",
+  "termsOfServiceUrl": "https://galatrix.com/terms-of-use/"
+}
