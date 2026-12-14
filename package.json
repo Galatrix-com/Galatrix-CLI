@@ -1,6 +1,7 @@
 {
   "name": "@galatrix/cli",
-  "version": "0.1.1",
+  "version": "0.1.2",
+  "mcpName": "io.github.Galatrix-com/galatrix-cli",
   "description": "Drive a running Galatrix editor from your terminal, or from an AI app over MCP.",
   "keywords": [
     "galatrix",
@@ -35,7 +36,8 @@
     "typecheck": "tsc --noEmit",
     "test": "tsc && node scripts/test.mjs",
     "dev": "tsx src/cli.ts",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "mcpb": "node scripts/mcpb.mjs"
   },
   "dependencies": {
     "ws": "^8.18.0"

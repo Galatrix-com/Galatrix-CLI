@@ -152,6 +152,8 @@ stdin/stdout. Add it to the app's MCP config:
 ```
 
 One-click and per-app setup (Claude Code, Codex, Cursor, Claude Desktop): **https://galatrix.com/mcp/**.
+For Claude Desktop there is also a one-click extension, `galatrix.mcpb`, on that page: open it and Claude Desktop
+installs the server, Node.js included. `npm run mcpb` builds it from `mcpb/manifest.json`.
 
 The app asks the user for the code and calls the `pair` tool (or pass the code after `mcp`, or set
 `GALATRIX_CODE`). Tools: `pair`, `help`, `scene`, `list`, `find`, `inspect`, `get`, `get_script`, `console`,

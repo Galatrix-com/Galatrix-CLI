@@ -1,0 +1,37 @@
+{
+  "manifest_version": "0.3",
+  "name": "galatrix",
+  "display_name": "Galatrix",
+  "version": "0.1.2",
+  "description": "Build games in the Galatrix editor with Claude: read the scene, build, script, play-test and screenshot.",
+  "long_description": "Connects Claude to the Galatrix editor open in your browser. Start a pairing session in the editor (Editor Settings > Expose to CLI), give Claude the code, and it reads your map, builds with the editor's own actions, writes scripts, play-tests and checks its work with screenshots. Every scene edit undoes in the editor, and publishing stays your step.",
+  "author": {
+    "name": "Galatrix",
+    "url": "https://galatrix.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Galatrix-com/Galatrix-CLI"
+  },
+  "homepage": "https://galatrix.com/mcp/",
+  "documentation": "https://editor.galatrix.com/editor/docs/guide/ai-apps",
+  "support": "https://github.com/Galatrix-com/Galatrix-CLI/issues",
+  "license": "Apache-2.0",
+  "icon": "icon.png",
+  "keywords": ["galatrix", "game", "game-engine", "3d", "editor"],
+  "server": {
+    "type": "node",
+    "entry_point": "dist/cli.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/dist/cli.js", "mcp"]
+    }
+  },
+  "tools_generated": true,
+  "compatibility": {
+    "platforms": ["darwin", "win32"],
+    "runtimes": {
+      "node": ">=18.0.0"
+    }
+  }
+}

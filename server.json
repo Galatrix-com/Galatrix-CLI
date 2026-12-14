@@ -1,0 +1,46 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Galatrix-com/galatrix-cli",
+  "title": "Galatrix",
+  "description": "Build games in the Galatrix editor: read the scene, build, script, play-test and screenshot.",
+  "websiteUrl": "https://galatrix.com/mcp/",
+  "repository": {
+    "url": "https://github.com/Galatrix-com/Galatrix-CLI",
+    "source": "github"
+  },
+  "version": "0.1.2",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@galatrix/cli",
+      "version": "0.1.2",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "GALATRIX_CODE",
+          "description": "Pairing code from the editor (Editor Settings > Expose to CLI). Optional: the agent can ask for it.",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "string"
+        },
+        {
+          "name": "GALATRIX_SERVER",
+          "description": "Editor server URL. Optional: defaults to the hosted editor.",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}

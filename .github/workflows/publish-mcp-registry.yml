@@ -1,0 +1,34 @@
+# Lists the server in the official MCP Registry (registry.modelcontextprotocol.io) from server.json.
+# Run it by hand from the Actions tab, after the version in server.json is on npm with the same mcpName.
+# GitHub's own OIDC sign-in grants the io.github.Galatrix-com/* namespace, so no token is stored here.
+name: Publish to the MCP Registry
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that npm has this version
+        run: |
+          version=$(jq -r .version server.json)
+          npm view "@galatrix/cli@$version" mcpName | grep -qx 'io.github.Galatrix-com/galatrix-cli' \
+            || { echo "@galatrix/cli@$version is not on npm with the matching mcpName yet"; exit 1; }
+
+      - name: Install mcp-publisher
+        run: |
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+          ./mcp-publisher --help > /dev/null
+
+      - name: Sign in with GitHub OIDC
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish
+        run: ./mcp-publisher publish
